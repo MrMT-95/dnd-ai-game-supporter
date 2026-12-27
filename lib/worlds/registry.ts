@@ -57,7 +57,25 @@ export function getWorldCartridge(
   worldId: string,
   worldsDir = DEFAULT_WORLDS_DIR
 ): WorldCartridge | null {
-  return listWorldCartridges(worldsDir).find((world) => world.world_id === worldId) ?? null;
+  const trimmed = worldId.trim();
+  if (!trimmed) return null;
+
+  if (WORLD_ID_PATTERN.test(trimmed)) {
+    const directPath = resolveWorldFilePath(trimmed, worldsDir);
+    if (fs.existsSync(directPath)) {
+      try {
+        const raw = fs.readFileSync(directPath, 'utf-8');
+        const parsed = JSON.parse(raw) as WorldCartridge;
+        if (parsed && parsed.world_id === trimmed) {
+          return parsed;
+        }
+      } catch {
+        // Fall through to full scan if malformed.
+      }
+    }
+  }
+
+  return listWorldCartridges(worldsDir).find((world) => world.world_id === trimmed) ?? null;
 }
 
 export type SaveWorldResult =

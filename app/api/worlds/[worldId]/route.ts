@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getLocalStore } from '@/lib/db/localStore';
 import {
   BUILTIN_WORLD_IDS,
   deleteCustomWorldCartridge,
@@ -11,6 +12,17 @@ export async function DELETE(
 ) {
   try {
     const { worldId } = await context.params;
+
+    if (getLocalStore().hasRoomsForWorld(worldId.trim())) {
+      return NextResponse.json(
+        {
+          error:
+            'Nie można usunąć scenariusza, ponieważ jest używany przez istniejący pokój gry.',
+        },
+        { status: 409 }
+      );
+    }
+
     const result = deleteCustomWorldCartridge(worldId);
 
     if (result.status === 'invalid') {

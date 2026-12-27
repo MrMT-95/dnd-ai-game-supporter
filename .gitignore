@@ -48,3 +48,6 @@ next-env.d.ts
 /data/*.db
 /data/*.db-wal
 /data/*.db-shm
+
+# private local scenarios (kept on disk, not pushed to public repo)
+/data/worlds/hogwarts_1895.json

@@ -4,10 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:lan": "next dev -H 0.0.0.0",
     "build": "next build",
     "start": "next start",
+    "start:lan": "next start -H 0.0.0.0",
     "lint": "eslint",
-    "test": "node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mts"
+    "test": "node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mts",
+    "check:secrets": "node scripts/check-secrets.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

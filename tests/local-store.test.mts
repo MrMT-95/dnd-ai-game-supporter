@@ -5,7 +5,7 @@ import test from 'node:test';
 import { LocalGameStore } from '../lib/db/localStore.ts';
 import type { WorldCartridge } from '../types/game.ts';
 
-const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'hogwarts_1895.json');
+const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'ashen_academy_1895.json');
 const cartridge = JSON.parse(fs.readFileSync(cartridgePath, 'utf-8')) as WorldCartridge;
 
 test('LocalGameStore creates room, preserves HP on rejoin, locks/commits turns, and restores state on undo', () => {
@@ -91,6 +91,13 @@ test('LocalGameStore creates room, preserves HP on rejoin, locks/commits turns, 
     assert.equal(committed.room.act, 2);
     assert.equal(committed.room.is_processing, false);
     assert.equal(store.listRoomMessages(room.id).length, 3);
+    assert.equal(store.hasRoomsForWorld(cartridge.world_id), true);
+    assert.equal(store.hasRoomsForWorld('unused_world'), false);
+
+    // Recent messages preserve PLAYER before GM within the same turn.
+    const recent = store.listRecentMessages(room.id, 8);
+    assert.equal(recent[1]?.sender_type, 'PLAYER');
+    assert.equal(recent[2]?.sender_type, 'GM');
 
     // Undo restores previous world_state, chaos_factor, act, and deletes turn 1 messages.
     const undone = store.undoLastTurn(room.id);

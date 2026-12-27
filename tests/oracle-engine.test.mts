@@ -5,7 +5,7 @@ import test from 'node:test';
 import { OracleEngine } from '../lib/oracle/OracleEngine.ts';
 import type { WorldCartridge } from '../types/game.ts';
 
-const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'hogwarts_1895.json');
+const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'ashen_academy_1895.json');
 const cartridge = JSON.parse(fs.readFileSync(cartridgePath, 'utf-8')) as WorldCartridge;
 
 function seqRng(values: number[]): () => number {

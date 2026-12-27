@@ -6,7 +6,7 @@ import type {
   WorldCartridge,
 } from '../../types/game.ts';
 
-export const BUILTIN_WORLD_IDS = ['hogwarts_1895'] as const;
+export const BUILTIN_WORLD_IDS = ['ashen_academy_1895'] as const;
 
 const BUILTIN_WORLD_SET = new Set<string>(BUILTIN_WORLD_IDS);
 

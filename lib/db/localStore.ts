@@ -189,6 +189,13 @@ export class LocalGameStore {
     return row ? hydrateRoom(row) : null;
   }
 
+  hasRoomsForWorld(worldId: string): boolean {
+    const row = this.db
+      .prepare('SELECT 1 FROM rooms WHERE world_id = ? LIMIT 1')
+      .get(worldId);
+    return Boolean(row);
+  }
+
   listRoomPlayers(roomId: string): PlayerRow[] {
     return this.db
       .prepare('SELECT * FROM players WHERE room_id = ? ORDER BY updated_at ASC')
@@ -205,7 +212,7 @@ export class LocalGameStore {
   listRecentMessages(roomId: string, limit = 8): MessageRow[] {
     const rows = this.db
       .prepare(
-        'SELECT * FROM messages WHERE room_id = ? ORDER BY turn_number DESC, created_at DESC LIMIT ?'
+        'SELECT * FROM messages WHERE room_id = ? ORDER BY turn_number DESC, rowid DESC LIMIT ?'
       )
       .all(roomId, limit) as unknown as RawMessageRow[];
     return rows.map(hydrateMessage).reverse();

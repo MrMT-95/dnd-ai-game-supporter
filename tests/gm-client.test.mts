@@ -5,7 +5,7 @@ import test from 'node:test';
 import { sanitizeTurnResponse } from '../lib/ai/gmClient.ts';
 import type { WorldCartridge } from '../types/game.ts';
 
-const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'hogwarts_1895.json');
+const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'ashen_academy_1895.json');
 const cartridge = JSON.parse(fs.readFileSync(cartridgePath, 'utf-8')) as WorldCartridge;
 
 test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric fields', () => {
@@ -15,7 +15,7 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
       table_setup: {
         tile_to_place: 'TILE_HALLUCINATED',
         spawn_minis: ['PREFECT_1', 'FAKE_DRAGON', 'PREFECT_1'],
-        remove_minis: ['NON_EXISTENT', 'GHOST_PEEVES'],
+        remove_minis: ['NON_EXISTENT', 'GHOST_TRICKSTER'],
         layout_hint: '  Ustaw prefekta przy drzwiach.  ',
       },
       requested_roll: {
@@ -32,7 +32,7 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
   assert.ok(result.narration.length > 0);
   assert.equal(result.table_setup.tile_to_place, null);
   assert.deepEqual(result.table_setup.spawn_minis, ['PREFECT_1']);
-  assert.deepEqual(result.table_setup.remove_minis, ['GHOST_PEEVES']);
+  assert.deepEqual(result.table_setup.remove_minis, ['GHOST_TRICKSTER']);
   assert.equal(result.table_setup.layout_hint, 'Ustaw prefekta przy drzwiach.');
   assert.equal(result.requested_roll.target_player, 'Beatrice Rosier');
   assert.equal(result.requested_roll.skill, 'Skradanie');

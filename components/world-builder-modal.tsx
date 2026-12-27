@@ -852,7 +852,7 @@ export function WorldBuilderModal({
 
               {draft.characters.map((ch, index) => (
                 <div
-                  key={`${index}-${ch.id}`}
+                  key={index}
                   className="rounded-xl border border-brass bg-void/50 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1001,7 +1001,7 @@ export function WorldBuilderModal({
 
               {draft.physical_tiles.map((tile, index) => (
                 <div
-                  key={`${index}-${tile.id}`}
+                  key={index}
                   className="rounded-xl border border-brass bg-void/50 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1089,7 +1089,7 @@ export function WorldBuilderModal({
               <div className="space-y-3">
                 {draft.physical_minis.map((mini, index) => (
                   <div
-                    key={`${index}-${mini.id}`}
+                    key={index}
                     className="grid gap-3 sm:grid-cols-[1fr_1fr_130px_auto] sm:items-end rounded-xl border border-brass bg-void/50 p-3.5"
                   >
                     <label className="space-y-1 text-xs text-muted">

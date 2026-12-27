@@ -1,0 +1,146 @@
+{
+  "world_id": "ashen_academy_1895",
+  "title": "Akademia Popiołu 1895: Cień w Zakazanym Borze",
+  "system_rules": "Hybrydowy one-shot d20 na fizycznym stole (6 kafelków i 11 figurek). Progi trudności (DC): 10 łatwy, 14 standardowy, 18 trudny. Gracze rzucają fizyczną kością k20 i wpisują wynik; przy sukcesie opisuj spektakularne efekty magii, przy porażce wprowadzaj komplikacje fabularne zamiast blokować akcję. Struktura 3 aktów: Akt 1 (Zwiad i Tajemnica w akademii), Akt 2 (Eskalacja i Śledztwo na skraju nocy), Akt 3 (Finałowa Konfrontacja w Zakazanym Borze).",
+  "initial_chaos_factor": 5,
+  "characters": [
+    {
+      "id": "CHAR_JULIAN",
+      "name": "Julian (Krąg Kruka)",
+      "archetype": "Mag / Zaklęcia i Zagadki",
+      "max_hp": 12,
+      "ac": 12,
+      "skills": ["Zaklęcia (+4)", "Runy i Zagadki (+4)", "Wiedza Tajemna (+3)", "Spostrzegawczość (+2)"],
+      "bio": "Mistrz teorii magii, starożytnych run i precyzyjnych uroków rzucanych z dystansu."
+    },
+    {
+      "id": "CHAR_CLARA",
+      "name": "Clara (Krąg Bursztynu)",
+      "archetype": "Uzdrowicielka / Zielarstwo i Alchemia",
+      "max_hp": 16,
+      "ac": 14,
+      "skills": ["Leczenie i Eliksiry (+4)", "Zielarstwo (+4)", "Magiczne Stworzenia (+3)", "Odwaga (+2)"],
+      "bio": "Wsparcie drużyny, specjalistka od eliksirów leczniczych i oswajania magicznych stworzeń."
+    },
+    {
+      "id": "CHAR_EVELYN",
+      "name": "Evelyn (Krąg Kruka)",
+      "archetype": "Zwiadowczyni / Szyfry i Skradanie",
+      "max_hp": 14,
+      "ac": 13,
+      "skills": ["Skradanie (+4)", "Szyfry i Zamki (+4)", "Spostrzegawczość (+3)", "Zwinność (+2)"],
+      "bio": "Sprytna badaczka zamkowych tajemnic, mistrzyni cichego poruszania się i łamania pieczęci."
+    }
+  ],
+  "physical_tiles": [
+    {
+      "id": "TILE_COMMON_ROOM",
+      "name": "Sala Kominkowa [Z PUDEŁKA: Tavern]",
+      "description": "Rozłóż mapę Karczmy ze startera. Przytulna komnata akademii z kominkiem i stołami."
+    },
+    {
+      "id": "TILE_CORRIDOR",
+      "name": "Korytarz i Ruchome Schody [WYDRUK A4]",
+      "description": "Połóż zalaminowany kafelek wąskiego korytarza ze schodami."
+    },
+    {
+      "id": "TILE_POTIONS",
+      "name": "Lochy / Pracownia Alchemii [Z PUDEŁKA: Caves]",
+      "description": "Rozłóż mapę Jaskiń ze startera. Wilgotne lochy pod murami akademii."
+    },
+    {
+      "id": "TILE_LIBRARY",
+      "name": "Dział Ksiąg Zakazanych [WYDRUK A4]",
+      "description": "Połóż zalaminowany kafelek Biblioteki z kratami i pulpitem na grymuary."
+    },
+    {
+      "id": "TILE_COURTYARD",
+      "name": "Dziedziniec Wieży Zegarowej [WYDRUK A4]",
+      "description": "Połóż zalaminowany kafelek ośnieżonego Dziedzińca z fontanną."
+    },
+    {
+      "id": "TILE_FOREST_EDGE",
+      "name": "Skraj Zakazanego Boru [Z PUDEŁKA: Woods]",
+      "description": "Rozłóż mapę Lasu ze startera. Gęste drzewa, srebrzysta mgła i pajęczyny."
+    }
+  ],
+  "physical_minis": [
+    { "id": "PLAYER_1", "name": "Adept 1 (Julian)", "role": "player" },
+    { "id": "PLAYER_2", "name": "Adept 2 (Clara)", "role": "player" },
+    { "id": "PLAYER_3", "name": "Adept 3 (Evelyn)", "role": "player" },
+    { "id": "PREFECT_1", "name": "Strażnik Nocnej Warty", "role": "npc" },
+    { "id": "PREFECT_2", "name": "Kustosz Starszyzny", "role": "npc" },
+    { "id": "GHOST_TRICKSTER", "name": "Psotny Poltergeist", "role": "npc" },
+    { "id": "SOUL_WRAITH", "name": "Widmo Mrozu (Duch)", "role": "enemy" },
+    { "id": "DARK_WIZARD_1", "name": "Zamaskowany Czarnoksiężnik", "role": "enemy" },
+    { "id": "DARK_WIZARD_2", "name": "Kultysta Popielnego Kręgu", "role": "enemy" },
+    { "id": "SPIDER_MATRIARCH", "name": "Wielka Pajęczyca", "role": "enemy" },
+    { "id": "ARMOR_STATUE", "name": "Ożywiona Zbroja", "role": "enemy" }
+  ],
+  "oracle_tables": {
+    "actions": [
+      "Ujawnia",
+      "Zdradza",
+      "Pieczętuje",
+      "Przeklina",
+      "Śledzi",
+      "Zakłóca",
+      "Chroni",
+      "Porywa",
+      "Wzywa",
+      "Niszczy",
+      "Ukrywa",
+      "Ostrzega",
+      "Przekupuje",
+      "Ożywia",
+      "Rozrywa",
+      "Manipuluje",
+      "Oczyszcza",
+      "Osacza"
+    ],
+    "themes": [
+      "Zakazana Runiczna Księga",
+      "Czarny Eliksir",
+      "Duch Przeszłości",
+      "Sekret Rodu",
+      "Pęknięta Różdżka",
+      "Starożytna Pieczęć",
+      "Zdrada Strażnika",
+      "Błędny Ognik",
+      "Srebrna Rosa",
+      "Zaginiony Adept",
+      "Klątwa Zegarowej Wieży",
+      "Szept z Boru",
+      "Ukryte Przejście",
+      "Jadowita Pajęczyna",
+      "Złudzenie Pamięci",
+      "Pakt Popielnego Kręgu",
+      "Artefakt Założycieli",
+      "Złamana Przysięga"
+    ],
+    "random_event_focus": [
+      "Niespodziewany ruch wroga",
+      "Interwencja ducha lub portretu",
+      "Odkrycie ukrytego śladu",
+      "Zagrożenie dla ważnego wątku",
+      "Niespodziewany sojusznik w cieniu",
+      "Awaria magii lub zaklęcia w okolicy",
+      "Patrol nocnej warty zbliża się zbyt szybko",
+      "Mroczny znak z Zakazanego Boru",
+      "Nagła zmiana pogody i widoczności",
+      "Sekret jednego z bohaterów daje o sobie znać",
+      "Stary przedmiot ożywa własną wolą",
+      "Fałszywy trop okazuje się pułapką"
+    ]
+  },
+  "starting_scene": {
+    "narration": "Jest późny listopadowy wieczór roku 1895. W Sali Kominkowej Akademii Popiołu dogasa ogień, a wiatr znad Zakazanego Boru uderza w witraże z siłą, jakiej starsi adepci nie pamiętają od dekad. Na stole między wami leży nadpalona kartka wyrwana z rejestru bibliotecznego — podrzucił ją kruk o poszarpanych skrzydłach zaledwie kilka minut przed ciszą nocną.\n\nNa pergaminie widnieje drżący podpis zaginionego trzy dni temu adepta czwartego roku, Edmunda Finchleya, oraz pojedyncze zdanie zapisane czarnym atramentem: „Jeśli zgasną pochodnie na Dziedzińcu Zegarowym, nie pozwólcie im otworzyć kręgu na skraju boru”. W tej samej chwili płomienie w kominku przygasają na sekundę do trupiego fioletu, a gdzieś z korytarza dobiega metaliczny zgrzyt ciężkich kroków.\n\nCisza nocna już obowiązuje, ale zegar właśnie wybił jedenastą. Co robicie jako pierwsi?",
+    "initial_tile": "TILE_COMMON_ROOM",
+    "initial_minis": ["PLAYER_1", "PLAYER_2", "PLAYER_3"],
+    "initial_threads": [
+      "Zaginięcie Edmunda Finchleya sprzed trzech dni",
+      "Nadpalona strona z Działu Ksiąg Zakazanych i ostrzeżenie o kręgu w borze",
+      "Fioletowy rozbłysk magii i metaliczne kroki na korytarzu po ciszy nocnej"
+    ]
+  }
+}

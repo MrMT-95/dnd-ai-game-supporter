@@ -52,12 +52,12 @@ test('saveCustomWorldCartridge and deleteCustomWorldCartridge manage custom worl
 
     // Built-in world cannot be overwritten or deleted.
     const builtinSave = saveCustomWorldCartridge(
-      { ...draft, world_id: 'hogwarts_1895' },
+      { ...draft, world_id: 'ashen_academy_1895' },
       { overwrite: true, worldsDir: tempDir }
     );
     assert.equal(builtinSave.status, 'builtin_protected');
     assert.equal(
-      deleteCustomWorldCartridge('hogwarts_1895', tempDir).status,
+      deleteCustomWorldCartridge('ashen_academy_1895', tempDir).status,
       'builtin_protected'
     );
 

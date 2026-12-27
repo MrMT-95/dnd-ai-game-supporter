@@ -248,11 +248,20 @@ export async function generateGmTurn(
     .map((m) => `[${m.sender_type} - ${m.sender_name}]: ${m.content}`)
     .join('\n');
 
+  const nextTurn = room.turn_count + 1;
   const actGuidance =
     room.act === 1
-      ? 'Akt 1 (Wprowadzenie i Śledztwo): buduj klimat i napięcie, podrzucaj tropy oraz cele, nie ujawniaj jeszcze finałowego zagrożenia.'
+      ? `Akt 1 (Wprowadzenie i Śledztwo): buduj klimat i napięcie, podrzucaj tropy oraz cele, nie ujawniaj jeszcze finałowego zagrożenia.${
+          nextTurn < 4
+            ? ' Nie ustawiaj jeszcze advance_act=true (zbyt wcześnie na Akt 2 — daj drużynie najpierw zbadać zamek i zebrać tropy).'
+            : ''
+        }`
       : room.act === 2
-        ? 'Akt 2 (Komplikacja i Eskalacja): podnoś stawkę, wprowadzaj przeszkody, zwroty akcji i poważniejszych przeciwników, prowadząc drużynę ku kulminacji.'
+        ? `Akt 2 (Komplikacja i Eskalacja): podnoś stawkę, wprowadzaj przeszkody, zwroty akcji i poważniejszych przeciwników, prowadząc drużynę ku kulminacji.${
+            nextTurn < 8
+              ? ' Nie ustawiaj jeszcze advance_act=true (zbyt wcześnie na finał — rozwiń komplikacje w Akcie 2).'
+              : ''
+          }`
         : 'Akt 3 (Kulminacja i Finał): rozegraj decydującą konfrontację i domknij główne wątki przygody.';
 
   const languageDirective =

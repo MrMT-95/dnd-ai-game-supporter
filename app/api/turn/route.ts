@@ -125,7 +125,13 @@ export async function POST(request: Request) {
         : payload.actionText;
 
     const nextChaos = Math.max(1, Math.min(9, room.chaos_factor + gmTurn.chaos_delta));
-    const nextAct = Math.max(1, Math.min(3, room.act + (gmTurn.advance_act ? 1 : 0)));
+    const canAdvanceAct =
+      (room.act === 1 && nextTurnNumber >= 4) ||
+      (room.act === 2 && nextTurnNumber >= 8);
+    const nextAct = Math.max(
+      1,
+      Math.min(3, room.act + (gmTurn.advance_act && canAdvanceAct ? 1 : 0))
+    );
 
     const committed = store.commitTurn({
       roomId: room.id,
