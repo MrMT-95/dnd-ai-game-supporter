@@ -1,16 +1,19 @@
 # Tabletop Chronicles (Kroniki Stołu)
 
 <p align="left">
-  <a href="https://buymeacoffee.com/mrmt">
-    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  <a href="https://buymeacoffee.com/MrMT">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="36" />
   </a>
+</p>
+
+<p align="left">
   <a href="https://github.com/MrMT-95/dnd-ai-game-supporter/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/MrMT-95/dnd-ai-game-supporter/ci.yml?branch=main&style=for-the-badge&label=CI%20%26%20Secrets" alt="CI & Secret Scan" />
+    <img src="https://img.shields.io/github/actions/workflow/status/MrMT-95/dnd-ai-game-supporter/ci.yml?branch=main&style=flat-square&label=CI%20%26%20Secrets" alt="CI & Secret Scan" />
   </a>
   <a href="./LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-d4a351?style=for-the-badge" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-MIT-d4a351?style=flat-square" alt="MIT License" />
   </a>
-  <img src="https://img.shields.io/badge/Node.js-24%2B-3fb984?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js 24+" />
+  <img src="https://img.shields.io/badge/Node.js-24%2B-3fb984?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+" />
 </p>
 
 A free, open-source **hybrid AI Game Master (GM-less)** web app built for real-life tabletop RPG sessions. Pair **real d20 dice, physical board tiles, and miniatures** on your table with a deterministic Mythic-style Oracle, structured Gemini AI narration, voice reading (ElevenLabs or browser TTS), and mobile phone controllers over Wi-Fi / LAN.
@@ -132,7 +135,9 @@ git config core.hooksPath .githooks
 
 If **Tabletop Chronicles** made your game night easier or more fun, consider buying me a coffee to support future features and scenario packs:
 
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/mrmt)
+<a href="https://buymeacoffee.com/MrMT" target="_blank">
+  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44" />
+</a>
 
 ---
 
