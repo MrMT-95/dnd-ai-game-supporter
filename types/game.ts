@@ -1,0 +1,181 @@
+export type MiniRole = 'player' | 'enemy' | 'npc';
+
+export interface PhysicalTile {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface PhysicalMini {
+  id: string;
+  name: string;
+  role: MiniRole;
+}
+
+export interface CartridgeCharacter {
+  id: string;
+  name: string;
+  archetype: string;
+  max_hp: number;
+  ac: number;
+  skills: string[];
+  bio: string;
+}
+
+export interface OracleTables {
+  actions: string[];
+  themes: string[];
+  random_event_focus: string[];
+}
+
+export interface StartingScene {
+  narration: string;
+  initial_tile: string;
+  initial_minis: string[];
+  initial_threads: string[];
+}
+
+export interface WorldCartridge {
+  world_id: string;
+  title: string;
+  system_rules: string;
+  initial_chaos_factor: number;
+  physical_tiles: PhysicalTile[];
+  physical_minis: PhysicalMini[];
+  characters: CartridgeCharacter[];
+  oracle_tables: OracleTables;
+  starting_scene: StartingScene;
+}
+
+export interface WorldState {
+  current_tile: string | null;
+  active_minis: string[];
+  active_threads: string[];
+  known_npcs: string[];
+  summary: string;
+}
+
+export interface TableSetup {
+  tile_to_place: string | null;
+  spawn_minis: string[];
+  remove_minis: string[];
+  layout_hint: string;
+}
+
+export interface RequestedRoll {
+  target_player: string | null;
+  skill: string | null;
+  dc: number | null;
+}
+
+export interface TurnResponseSchema {
+  narration: string;
+  table_setup: TableSetup;
+  requested_roll: RequestedRoll;
+  chaos_delta: -1 | 0 | 1;
+  advance_act: boolean;
+}
+
+export type OracleLikelihood = 'unlikely' | 'even' | 'likely';
+
+export type FateOutcome =
+  | 'EXCEPTIONAL_YES'
+  | 'YES'
+  | 'NO'
+  | 'EXCEPTIONAL_NO';
+
+export type SceneCheckOutcome = 'NORMAL' | 'ALTERED' | 'INTERRUPT';
+
+export interface FateResult {
+  likelihood: OracleLikelihood;
+  chaosFactor: number;
+  roll: number;
+  threshold: number;
+  outcome: FateOutcome;
+  randomEventTriggered: boolean;
+}
+
+export interface SceneCheckResult {
+  chaosFactor: number;
+  roll: number;
+  outcome: SceneCheckOutcome;
+}
+
+export interface InspirationResult {
+  action: string;
+  theme: string;
+  randomEventFocus: string | null;
+}
+
+export interface RoomStateSnapshot {
+  chaos_factor: number;
+  act: number;
+  world_state: WorldState;
+  last_table_setup: TableSetup | null;
+}
+
+export interface OracleContext {
+  fate: FateResult | null;
+  sceneCheck: SceneCheckResult | null;
+  inspiration: InspirationResult | null;
+  summaryForPrompt: string;
+  previous_room_state?: RoomStateSnapshot;
+}
+
+export type SenderType = 'PLAYER' | 'GM' | 'SYSTEM';
+
+export interface RoomRow {
+  id: string;
+  code: string;
+  world_id: string;
+  chaos_factor: number;
+  act: number;
+  turn_count: number;
+  is_processing: boolean;
+  world_state: WorldState;
+  last_table_setup: TableSetup | null;
+  created_at: string;
+}
+
+export interface PlayerRow {
+  id: string;
+  room_id: string;
+  character_id: string;
+  player_name: string;
+  current_hp: number;
+  max_hp: number;
+  updated_at: string;
+}
+
+export interface MessageRow {
+  id: string;
+  room_id: string;
+  turn_number: number;
+  sender_type: SenderType;
+  sender_name: string;
+  content: string;
+  oracle_meta: OracleContext | null;
+  table_setup: TableSetup | null;
+  requested_roll: RequestedRoll | null;
+  created_at: string;
+}
+
+export type GameLanguage = 'pl' | 'en';
+
+export interface TurnRequestPayload {
+  roomId: string;
+  playerId: string;
+  actionText: string;
+  diceRoll?: number | null;
+  askOracleLikelihood?: OracleLikelihood | null;
+  requestNewScene?: boolean;
+  language?: GameLanguage;
+}
+
+export interface StoredPlayerSession {
+  roomCode: string;
+  roomId: string;
+  playerId: string;
+  characterId: string;
+  playerName: string;
+}

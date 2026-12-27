@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-void: #0c0e13;
+  --bg-surface: #141821;
+  --bg-elevated: #1b212e;
+  --border-brass: #2c3242;
+  --border-gold: rgba(212, 163, 81, 0.38);
+  --text-parchment: #f2eadc;
+  --text-muted: #a8a095;
+  --accent-gold: #d4a351;
+  --accent-gold-hover: #e3b668;
+  --accent-crimson: #c94a4a;
+  --accent-emerald: #3fb984;
+}
+
+@theme inline {
+  --color-void: var(--bg-void);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-brass: var(--border-brass);
+  --color-parchment: var(--text-parchment);
+  --color-muted: var(--text-muted);
+  --color-gold: var(--accent-gold);
+  --color-gold-hover: var(--accent-gold-hover);
+  --color-crimson: var(--accent-crimson);
+  --color-emerald: var(--accent-emerald);
+
+  --font-display: var(--font-display), Georgia, serif;
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background-color: var(--bg-void);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212, 163, 81, 0.09), transparent 65%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(201, 74, 74, 0.05), transparent 60%);
+  background-attachment: fixed;
+  color: var(--text-parchment);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.grimoire-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-brass);
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.75);
+}
+
+.grimoire-panel-featured {
+  background: linear-gradient(180deg, rgba(27, 33, 46, 0.95) 0%, rgba(20, 24, 33, 0.98) 100%);
+  border: 1px solid var(--border-gold);
+  box-shadow:
+    0 16px 40px -20px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 0 rgba(212, 163, 81, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
