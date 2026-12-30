@@ -98,9 +98,14 @@ export function formatRequestedRoll(
   const t = TRANSLATIONS[locale];
   const target = roll.target_player ?? t.oracle.defaultTarget;
   const skill = roll.skill ?? t.oracle.defaultSkill;
-  const dcPart =
-    typeof roll.dc === 'number' ? ` (${t.common.dcShort} ${roll.dc})` : '';
-  return `${target} — ${skill}${dcPart}`;
+  const dieLabel = roll.dice
+    ? `${t.common.diePrefix}${roll.dice.slice(1)}`
+    : null;
+  const details: string[] = [];
+  if (dieLabel) details.push(dieLabel);
+  if (typeof roll.dc === 'number') details.push(`${t.common.dcShort} ${roll.dc}`);
+  const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
+  return `${target} — ${skill}${suffix}`;
 }
 
 export function formatFateOutcome(

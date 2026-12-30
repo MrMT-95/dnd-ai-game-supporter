@@ -27,6 +27,7 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
         target_player: '  Beatrice Rosier ',
         skill: ' Skradanie ',
         dc: 99,
+        dice: 'd8',
       },
       chaos_delta: 5 as unknown as 1,
       advance_act: true,
@@ -37,6 +38,11 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
         'Rzuć Lumos na korytarz',
         'Schowaj się za filarem',
         'Czwarta nadmiarowa opcja',
+      ],
+      active_enemies: [
+        { id: 'ARMOR_STATUE', name: 'Ożywiona Zbroja', current_hp: 16, max_hp: 20, ac: 14 },
+        { id: 'FAKE_DRAGON', name: 'Smok', current_hp: 50, max_hp: 50, ac: 18 },
+        { id: 'SPIDER_MATRIARCH', name: 'Pajęczyca', current_hp: 0, max_hp: 36, ac: 15 },
       ],
     },
     cartridge
@@ -50,12 +56,16 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
   assert.equal(result.requested_roll.target_player, 'Beatrice Rosier');
   assert.equal(result.requested_roll.skill, 'Skradanie');
   assert.equal(result.requested_roll.dc, 25);
+  assert.equal(result.requested_roll.dice, 'd8');
   assert.equal(result.chaos_delta, 1);
   assert.equal(result.advance_act, true);
   assert.deepEqual(result.suggested_actions, [
     'Zbadaj runę na drzwiach',
     'Rzuć Lumos na korytarz',
     'Schowaj się za filarem',
+  ]);
+  assert.deepEqual(result.active_enemies, [
+    { id: 'ARMOR_STATUE', name: 'Ożywiona Zbroja', current_hp: 16, max_hp: 20, ac: 14 },
   ]);
 });
 

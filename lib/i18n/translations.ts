@@ -118,6 +118,7 @@ export interface Translations {
     summaryHeading: string;
     suggestionsHeading: string;
     ttsSuggestionsIntro: string;
+    activeEnemiesHeading: string;
   };
   player: {
     connecting: (code: string) => string;
@@ -355,6 +356,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       summaryHeading: 'Podsumowanie przygody',
       suggestionsHeading: 'Podpowiedzi ruchów',
       ttsSuggestionsIntro: 'Co możecie teraz zrobić?',
+      activeEnemiesHeading: 'Przeciwnicy w walce',
     },
     player: {
       connecting: (code) => `Łączenie z pokojem ${code}...`,
@@ -599,6 +601,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       summaryHeading: 'Adventure summary',
       suggestionsHeading: 'Suggested next moves',
       ttsSuggestionsIntro: 'What could you do next?',
+      activeEnemiesHeading: 'Enemies in combat',
     },
     player: {
       connecting: (code) => `Connecting to room ${code}...`,

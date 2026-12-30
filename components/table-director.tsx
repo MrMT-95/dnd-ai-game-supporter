@@ -17,6 +17,8 @@ import {
   PlusCircle,
   Radio,
   ScrollText,
+  Shield,
+  Skull,
   Smartphone,
   Sparkles,
   Users,
@@ -254,6 +256,7 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
   const spawnMinis = setup?.spawn_minis ?? [];
   const removeMinis = setup?.remove_minis ?? [];
   const activeMinis = room.world_state.active_minis ?? [];
+  const activeEnemies = room.world_state.active_enemies ?? [];
   const hasMiniDelta = spawnMinis.length > 0 || removeMinis.length > 0;
   const activeRoll =
     latestGmMessage && hasRequestedRoll(latestGmMessage.requested_roll)
@@ -449,6 +452,54 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
                 <p className="text-base sm:text-lg text-parchment leading-relaxed">
                   {setup.layout_hint}
                 </p>
+              </div>
+            ) : null}
+
+            {/* Active Enemies Boss / Combat HP Bars */}
+            {activeEnemies.length > 0 ? (
+              <div className="rounded-xl border border-crimson/55 bg-crimson/10 p-4 space-y-3">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-crimson">
+                  <Skull className="size-4" aria-hidden="true" />
+                  {t.table.activeEnemiesHeading}
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {activeEnemies.map((enemy) => {
+                    const ratio =
+                      enemy.max_hp > 0
+                        ? Math.max(
+                            0,
+                            Math.min(100, (enemy.current_hp / enemy.max_hp) * 100),
+                          )
+                        : 0;
+                    return (
+                      <div
+                        key={enemy.id}
+                        className="rounded-lg border border-crimson/40 bg-void/75 p-3 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-display text-base font-bold text-parchment truncate">
+                              {enemy.name}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded bg-surface border border-brass px-1.5 py-0.5 font-mono text-xs text-gold">
+                              <Shield className="size-3" aria-hidden="true" />
+                              {t.common.acShort} {enemy.ac}
+                            </span>
+                          </div>
+                          <span className="font-mono text-sm font-bold text-crimson">
+                            {enemy.current_hp}/{enemy.max_hp} {t.common.hpShort}
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface border border-crimson/35">
+                          <div
+                            className="h-full bg-crimson transition-all"
+                            style={{ width: `${ratio}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : null}
           </section>

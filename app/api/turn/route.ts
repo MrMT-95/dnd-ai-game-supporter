@@ -4,9 +4,18 @@ import { getLocalStore } from '@/lib/db/localStore';
 import { OracleEngine } from '@/lib/oracle/OracleEngine';
 import { notifyRoomUpdate } from '@/lib/realtime/roomEvents';
 import { getWorldCartridge } from '@/lib/worlds/registry';
-import type { OracleLikelihood, TurnRequestPayload } from '@/types/game';
+import type { DiceType, OracleLikelihood, TurnRequestPayload } from '@/types/game';
 
 const VALID_LIKELIHOODS = new Set<OracleLikelihood>(['unlikely', 'even', 'likely']);
+const DICE_MAX_SIDES: Record<DiceType, number> = {
+  d4: 4,
+  d6: 6,
+  d8: 8,
+  d10: 10,
+  d12: 12,
+  d20: 20,
+  d100: 100,
+};
 
 function parseTurnPayload(raw: unknown): TurnRequestPayload | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -18,12 +27,17 @@ function parseTurnPayload(raw: unknown): TurnRequestPayload | null {
 
   if (!roomId || !playerId || !actionText) return null;
 
+  const rawDiceType = typeof body.diceType === 'string' ? body.diceType.trim().toLowerCase() : 'd20';
+  const diceType: DiceType =
+    rawDiceType in DICE_MAX_SIDES ? (rawDiceType as DiceType) : 'd20';
+  const maxSides = DICE_MAX_SIDES[diceType];
+
   const diceRoll =
     typeof body.diceRoll === 'number' &&
     Number.isFinite(body.diceRoll) &&
     Number.isInteger(body.diceRoll) &&
     body.diceRoll >= 1 &&
-    body.diceRoll <= 20
+    body.diceRoll <= maxSides
       ? body.diceRoll
       : null;
 
@@ -41,6 +55,7 @@ function parseTurnPayload(raw: unknown): TurnRequestPayload | null {
     playerId,
     actionText,
     diceRoll,
+    diceType: diceRoll !== null ? diceType : null,
     askOracleLikelihood,
     requestNewScene,
     language,
@@ -104,6 +119,7 @@ export async function POST(request: Request) {
       actingCharacterName,
       actionText: payload.actionText,
       diceRoll: payload.diceRoll,
+      diceType: payload.diceType,
       oracleContext,
       language: payload.language,
     });
@@ -115,10 +131,13 @@ export async function POST(request: Request) {
       actionText: payload.actionText,
       cartridge,
       language: payload.language,
+      activeEnemies: gmTurn.active_enemies,
     });
 
     const nextTurnNumber = room.turn_count + 1;
-    const rollPrefix = payload.language === 'en' ? 'd20 roll' : 'Rzut k20';
+    const activeDie = payload.diceType ?? 'd20';
+    const dieLabel = payload.language === 'en' ? activeDie : activeDie.replace(/^d/, 'k');
+    const rollPrefix = payload.language === 'en' ? `${dieLabel} roll` : `Rzut ${dieLabel}`;
     const playerContent =
       typeof payload.diceRoll === 'number'
         ? `${payload.actionText} [${rollPrefix}: ${payload.diceRoll}]`

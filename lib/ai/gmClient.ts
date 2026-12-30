@@ -1,5 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 import type {
+  ActiveEnemy,
+  DiceType,
   GameLanguage,
   MessageRow,
   OracleContext,
@@ -114,10 +116,15 @@ const TURN_RESPONSE_SCHEMA: Schema = {
         dc: {
           type: Type.INTEGER,
           nullable: true,
-          description: 'Target DC (10, 14, or 18), or null.',
+          description: 'Target DC (10, 14, or 18) for d20 checks, or null for damage/healing/other rolls.',
+        },
+        dice: {
+          type: Type.STRING,
+          nullable: true,
+          description: 'Die type to roll: d20 for skill/attack checks, or d4/d6/d8/d10/d12/d100 for damage, healing, or special effects, or null.',
         },
       },
-      required: ['target_player', 'skill', 'dc'],
+      required: ['target_player', 'skill', 'dc', 'dice'],
     },
     chaos_delta: {
       type: Type.INTEGER,
@@ -133,6 +140,37 @@ const TURN_RESPONSE_SCHEMA: Schema = {
       description:
         'Exactly 3 short, distinct action ideas players could take next (1 cautious/investigative, 1 bold/magical, 1 clever/social), written as concise imperative or first-person prompts in the response language.',
     },
+    active_enemies: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: {
+            type: Type.STRING,
+            description: 'Exact mini ID from inventory for an active enemy on the board.',
+          },
+          name: {
+            type: Type.STRING,
+            description: 'Display name of the enemy in the response language.',
+          },
+          current_hp: {
+            type: Type.INTEGER,
+            description: 'Remaining HP of this enemy (0 if just defeated).',
+          },
+          max_hp: {
+            type: Type.INTEGER,
+            description: 'Maximum HP (14-22 for regular foes, 30-40 for a boss).',
+          },
+          ac: {
+            type: Type.INTEGER,
+            description: 'Armor Class (12-16).',
+          },
+        },
+        required: ['id', 'name', 'current_hp', 'max_hp', 'ac'],
+      },
+      description:
+        'Active enemies currently in combat/confrontation on the board with their remaining HP and AC. Empty array [] when no enemies are fighting.',
+    },
   },
   required: [
     'narration',
@@ -141,6 +179,7 @@ const TURN_RESPONSE_SCHEMA: Schema = {
     'chaos_delta',
     'advance_act',
     'suggested_actions',
+    'active_enemies',
   ],
 };
 
@@ -212,6 +251,51 @@ export function sanitizeTurnResponse(
     }
   }
 
+  const validDiceTypes = new Set<DiceType>(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']);
+  const rawDice =
+    typeof raw.requested_roll?.dice === 'string'
+      ? raw.requested_roll.dice.trim().toLowerCase()
+      : '';
+  const requestedDice: DiceType | null = validDiceTypes.has(rawDice as DiceType)
+    ? (rawDice as DiceType)
+    : null;
+
+  const miniById = new Map(cartridge.physical_minis.map((m) => [m.id, m]));
+  const removedSet = new Set(filterMinis(raw.table_setup?.remove_minis));
+  const activeEnemies: ActiveEnemy[] = [];
+  if (Array.isArray(raw.active_enemies)) {
+    const seenEnemies = new Set<string>();
+    for (const item of raw.active_enemies) {
+      if (!item || typeof item !== 'object') continue;
+      const e = item as Partial<ActiveEnemy>;
+      if (typeof e.id !== 'string' || !validMiniIds.has(e.id) || seenEnemies.has(e.id)) {
+        continue;
+      }
+      if (removedSet.has(e.id)) continue;
+      const maxHp =
+        typeof e.max_hp === 'number' && Number.isFinite(e.max_hp)
+          ? Math.max(1, Math.min(200, Math.round(e.max_hp)))
+          : 18;
+      const currentHp =
+        typeof e.current_hp === 'number' && Number.isFinite(e.current_hp)
+          ? Math.max(0, Math.min(maxHp, Math.round(e.current_hp)))
+          : maxHp;
+      if (currentHp <= 0) continue;
+      const ac =
+        typeof e.ac === 'number' && Number.isFinite(e.ac)
+          ? Math.max(8, Math.min(25, Math.round(e.ac)))
+          : 13;
+      const fallbackName = miniById.get(e.id)?.name ?? e.id;
+      const name =
+        typeof e.name === 'string' && e.name.trim().length > 0
+          ? e.name.trim()
+          : fallbackName;
+
+      seenEnemies.add(e.id);
+      activeEnemies.push({ id: e.id, name, current_hp: currentHp, max_hp: maxHp, ac });
+    }
+  }
+
   return {
     narration:
       typeof raw.narration === 'string' && raw.narration.trim().length > 0
@@ -238,10 +322,12 @@ export function sanitizeTurnResponse(
           ? raw.requested_roll.skill.trim()
           : null,
       dc,
+      dice: requestedDice,
     },
     chaos_delta: chaosDelta,
     advance_act: Boolean(raw.advance_act),
     suggested_actions: suggestedActions,
+    active_enemies: activeEnemies,
   };
 }
 
@@ -302,6 +388,7 @@ export interface GenerateGmTurnParams {
   actingCharacterName: string;
   actionText: string;
   diceRoll?: number | null;
+  diceType?: DiceType | null;
   oracleContext: OracleContext;
   language?: GameLanguage;
 }
@@ -318,6 +405,7 @@ export async function generateGmTurn(
     actingCharacterName,
     actionText,
     diceRoll,
+    diceType = 'd20',
     oracleContext,
     language = 'pl',
   } = params;
@@ -373,15 +461,18 @@ export async function generateGmTurn(
     minisInventory,
     'ZASADA ABSOLUTNEJ PRAWDY WYROCZNI: Wynik deterministycznego silnika Wyroczni poniżej jest niepodważalnym faktem fabularnym. Musisz wpleść go w narrację (np. EXCEPTIONAL_YES = spektakularny zwrot na korzyść graczy, EXCEPTIONAL_NO = poważna komplikacja, INTERRUPT = nagłe przerwanie planowanej sceny, ALTERED = scena wygląda inaczej niż oczekiwano).',
     'Nie wymyślaj ID kafelków ani figurek spoza list. Jeśli gracze nie zmieniają lokacji, ustaw tile_to_place na null. Jeśli nie potrzeba rzutu w następnym kroku, ustaw pola requested_roll na null.',
+    'WALKA I HP PRZECIWNIKÓW (active_enemies): Kiedy na planszy pojawia się wróg do walki, dodaj go do active_enemies z pasującym HP (14-22 dla zwykłego wroga, 30-40 dla bossa) i AC (12-16), a po każdym udanym ataku graczy zmniejszaj jego current_hp. Gdy wróg padnie (0 HP), usuń go z active_enemies i dodaj jego ID do remove_minis. Poza walką zwracaj active_enemies: [].',
+    'PEŁNY ZESTAW KOŚCI D&D: Gracze mają na stole fizyczne kości k4, k6, k8, k10, k12, k20 i k100. Używaj d20 do testów umiejętności/ataków (z DC 10/14/18), a gdy pasuje fabularnie (np. obrażenia od zaklęcia, leczenie eliksirem, losowy efekt), możesz poprosić o rzut d4/d6/d8/d10/d12/d100 w requested_roll.dice i adekwatnie zinterpretować wpisany przez gracza wynik tej konkretnej kości.',
   ].join('\n\n');
 
+  const rollDieLabel = (diceType ?? 'd20').replace(/^d/, 'k');
   const userPrompt = [
     `AKTUALNY STAN ŚWIATA: ${JSON.stringify(room.world_state)}`,
     `DRUŻYNA:\n${partySummary || '- Brak danych drużyny'}`,
     `OSTATNIA HISTORIA:\n${historyText || '(Początek przygody)'}`,
     `WYNIK WYROCZNI (PRAWDA ABSOLUTNA): ${oracleContext.summaryForPrompt}`,
     `AKCJA GRACZA: ${actingCharacterName} (${actingPlayerName}) deklaruje: "${actionText}"${
-      typeof diceRoll === 'number' ? ` [Fizyczny rzut kością k20: ${diceRoll}]` : ''
+      typeof diceRoll === 'number' ? ` [Fizyczny rzut kością ${rollDieLabel}: ${diceRoll}]` : ''
     }`,
   ].join('\n\n');
 
@@ -468,6 +559,7 @@ export interface CompressWorldStateParams {
   actionText: string;
   cartridge: WorldCartridge;
   language?: GameLanguage;
+  activeEnemies?: ActiveEnemy[];
 }
 
 export async function compressWorldState(
@@ -480,6 +572,7 @@ export async function compressWorldState(
     actionText,
     cartridge,
     language = 'pl',
+    activeEnemies = [],
   } = params;
   const validMiniIds = new Set(cartridge.physical_minis.map((m) => m.id));
 
@@ -503,6 +596,7 @@ export async function compressWorldState(
     active_threads: previousState.active_threads ?? [],
     known_npcs: previousState.known_npcs ?? [],
     summary: previousState.summary ?? '',
+    active_enemies: activeEnemies,
   };
 
   try {
@@ -556,6 +650,7 @@ export async function compressWorldState(
         typeof parsed.summary === 'string' && parsed.summary.trim().length > 0
           ? parsed.summary.trim()
           : deterministicFallback.summary,
+      active_enemies: activeEnemies,
     };
   } catch {
     return deterministicFallback;

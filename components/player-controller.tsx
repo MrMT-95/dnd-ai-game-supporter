@@ -36,6 +36,7 @@ import {
   useRoomSync,
 } from '@/components/use-room-sync';
 import type {
+  DiceType,
   MessageRow,
   OracleLikelihood,
   PlayerRow,
@@ -43,6 +44,16 @@ import type {
   StoredPlayerSession,
   TurnRequestPayload,
 } from '@/types/game';
+
+const DICE_OPTIONS: ReadonlyArray<{ type: DiceType; sides: number }> = [
+  { type: 'd20', sides: 20 },
+  { type: 'd4', sides: 4 },
+  { type: 'd6', sides: 6 },
+  { type: 'd8', sides: 8 },
+  { type: 'd10', sides: 10 },
+  { type: 'd12', sides: 12 },
+  { type: 'd100', sides: 100 },
+];
 
 interface PlayerControllerProps {
   roomCode: string;
@@ -115,6 +126,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
 
   // Action composer state
   const [actionText, setActionText] = useState('');
+  const [diceType, setDiceType] = useState<DiceType>('d20');
   const [diceRollInput, setDiceRollInput] = useState('');
   const [askOracle, setAskOracle] = useState(false);
   const [oracleLikelihood, setOracleLikelihood] =
@@ -301,11 +313,17 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
       return;
     }
 
+    const maxSides =
+      DICE_OPTIONS.find((opt) => opt.type === diceType)?.sides ?? 20;
     let parsedDice: number | null = null;
     if (diceRollInput.trim() !== '') {
       const numeric = Number(diceRollInput);
-      if (!Number.isInteger(numeric) || numeric < 1 || numeric > 20) {
-        setActionError(t.player.errorInvalidDice);
+      if (!Number.isInteger(numeric) || numeric < 1 || numeric > maxSides) {
+        setActionError(
+          locale === 'en'
+            ? `The ${diceType} roll must be a whole number from 1 to ${maxSides}.`
+            : `Wynik rzutu k${maxSides} musi być liczbą całkowitą od 1 do ${maxSides}.`,
+        );
         return;
       }
       parsedDice = numeric;
@@ -319,6 +337,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
       playerId: activePlayer.id,
       actionText: trimmedAction,
       diceRoll: parsedDice,
+      diceType: parsedDice !== null ? diceType : null,
       askOracleLikelihood: askOracle ? oracleLikelihood : null,
       requestNewScene,
       language: locale,
@@ -789,23 +808,40 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
 
           {/* Compact Options Row */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Physical d20 Input */}
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-brass bg-surface px-2.5 py-1.5 text-xs text-muted">
+            {/* Physical Dice Selector + Roll Input */}
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-brass bg-surface px-2 py-1 text-xs text-muted">
               <Dices className="size-3.5 text-gold" aria-hidden="true" />
-              <span>{t.common.diePrefix}20</span>
+              <select
+                value={diceType}
+                onChange={(e) => {
+                  const nextType = e.target.value as DiceType;
+                  setDiceType(nextType);
+                  setDiceRollInput('');
+                }}
+                disabled={isBusy}
+                aria-label={locale === 'en' ? 'Dice type' : 'Typ kości'}
+                className="rounded bg-elevated border border-brass px-1.5 py-0.5 font-mono text-xs text-gold focus:border-gold focus:outline-none cursor-pointer"
+              >
+                {DICE_OPTIONS.map((opt) => (
+                  <option key={opt.type} value={opt.type}>
+                    {t.common.diePrefix}
+                    {opt.sides}
+                  </option>
+                ))}
+              </select>
               <input
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={20}
+                max={DICE_OPTIONS.find((opt) => opt.type === diceType)?.sides ?? 20}
                 value={diceRollInput}
                 onChange={(e) => setDiceRollInput(e.target.value)}
                 placeholder="—"
                 disabled={isBusy}
                 aria-label={t.player.diceAria}
-                className="w-11 rounded bg-elevated border border-brass px-1.5 py-0.5 text-center font-mono text-sm text-parchment focus:border-gold focus:outline-none"
+                className="w-12 rounded bg-elevated border border-brass px-1.5 py-0.5 text-center font-mono text-sm text-parchment focus:border-gold focus:outline-none"
               />
-            </label>
+            </div>
 
             {/* Oracle Toggle */}
             <button

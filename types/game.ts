@@ -47,12 +47,21 @@ export interface WorldCartridge {
   starting_scene: StartingScene;
 }
 
+export interface ActiveEnemy {
+  id: string;
+  name: string;
+  current_hp: number;
+  max_hp: number;
+  ac: number;
+}
+
 export interface WorldState {
   current_tile: string | null;
   active_minis: string[];
   active_threads: string[];
   known_npcs: string[];
   summary: string;
+  active_enemies?: ActiveEnemy[];
 }
 
 export interface TableSetup {
@@ -62,10 +71,13 @@ export interface TableSetup {
   layout_hint: string;
 }
 
+export type DiceType = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20' | 'd100';
+
 export interface RequestedRoll {
   target_player: string | null;
   skill: string | null;
   dc: number | null;
+  dice?: DiceType | null;
 }
 
 export interface TurnResponseSchema {
@@ -75,6 +87,7 @@ export interface TurnResponseSchema {
   chaos_delta: -1 | 0 | 1;
   advance_act: boolean;
   suggested_actions: string[];
+  active_enemies: ActiveEnemy[];
 }
 
 export type OracleLikelihood = 'unlikely' | 'even' | 'likely';
@@ -169,6 +182,7 @@ export interface TurnRequestPayload {
   playerId: string;
   actionText: string;
   diceRoll?: number | null;
+  diceType?: DiceType | null;
   askOracleLikelihood?: OracleLikelihood | null;
   requestNewScene?: boolean;
   language?: GameLanguage;
