@@ -135,6 +135,61 @@ export function formatSceneCheckOutcome(
   }
 }
 
+export function getOpeningSuggestions(locale: Locale = 'pl'): string[] {
+  if (locale === 'en') {
+    return [
+      'Inspect the clue closely and look for hidden signs or magic.',
+      'Quietly check the hallway to see what made the sound.',
+      'Discuss a quick plan with the party and prepare a defensive spell.',
+    ];
+  }
+  return [
+    'Przyjrzyj się uważnie znalezionemu śladowi i sprawdź, czy nie kryje magii.',
+    'Podkradnij się ostrożnie do wyjścia i nasłuchuj, co dzieje się za drzwiami.',
+    'Naradź się szybko z drużyną i przygotuj zaklęcie lub eliksir przed ruszeniem dalej.',
+  ];
+}
+
+export function getSuggestedActions(
+  latestGmMessage: MessageRow | null,
+  turnCount: number,
+  locale: Locale = 'pl',
+): string[] {
+  const fromMessage = latestGmMessage?.oracle_meta?.suggested_actions;
+  if (Array.isArray(fromMessage) && fromMessage.length > 0) {
+    return fromMessage.slice(0, 3);
+  }
+  if (turnCount === 0) {
+    return getOpeningSuggestions(locale);
+  }
+  return [];
+}
+
+export function buildSpeechText(
+  narration: string,
+  suggestions: string[],
+  locale: Locale = 'pl',
+): string {
+  const trimmed = narration.trim();
+  if (!trimmed || suggestions.length === 0) return trimmed;
+
+  const t = TRANSLATIONS[locale];
+  const ordinals =
+    locale === 'en'
+      ? ['First', 'Second', 'Third']
+      : ['Po pierwsze', 'Po drugie', 'Po trzecie'];
+
+  const spokenList = suggestions
+    .slice(0, 3)
+    .map((item, idx) => {
+      const clean = item.replace(/[.!?]+$/, '');
+      return `${ordinals[idx] ?? `${idx + 1}.`}: ${clean}.`;
+    })
+    .join(' ');
+
+  return `${trimmed}\n\n${t.table.ttsSuggestionsIntro} ${spokenList}`;
+}
+
 export function sortMessages(messages: MessageRow[]): MessageRow[] {
   return [...messages].sort((a, b) => {
     if (a.turn_number !== b.turn_number) {

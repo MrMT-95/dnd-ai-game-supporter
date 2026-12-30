@@ -9,6 +9,7 @@ import {
   Flame,
   Heart,
   Home,
+  Lightbulb,
   Loader2,
   MapPin,
   Minus,
@@ -26,6 +27,7 @@ import {
   formatRequestedRoll,
   formatSceneCheckOutcome,
   getSessionKey,
+  getSuggestedActions,
   hasRequestedRoll,
   resolveCharacter,
   resolveMini,
@@ -125,6 +127,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
   const [hpSaving, setHpSaving] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [undoing, setUndoing] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(true);
   const [stuckLockTurn, setStuckLockTurn] = useState<number | null>(null);
 
   const feedEndRef = useRef<HTMLDivElement>(null);
@@ -170,6 +173,11 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
     }
     return null;
   }, [messages]);
+
+  const suggestedActions = useMemo(
+    () => getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
+    [latestGmMessage, room?.turn_count, locale],
+  );
 
   const activeRequestedRoll =
     latestGmMessage && hasRequestedRoll(latestGmMessage.requested_roll)
@@ -725,6 +733,45 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
             >
               {actionError}
             </p>
+          ) : null}
+
+          {suggestedActions.length > 0 ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 font-medium text-gold">
+                  <Lightbulb className="size-3.5" aria-hidden="true" />
+                  {t.player.suggestionsLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSuggestions((prev) => !prev)}
+                  className="text-muted hover:text-parchment underline underline-offset-2 cursor-pointer"
+                >
+                  {showSuggestions
+                    ? t.player.suggestionsHide
+                    : t.player.suggestionsShow}
+                </button>
+              </div>
+
+              {showSuggestions ? (
+                <div className="flex flex-col gap-1.5">
+                  {suggestedActions.map((idea, idx) => (
+                    <button
+                      key={`${idx}-${idea}`}
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setActionText(idea)}
+                      className="w-full text-left rounded-lg border border-brass bg-surface/90 px-3 py-2 text-xs text-parchment/95 hover:border-gold/60 hover:bg-elevated disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <span className="mr-1.5 font-mono font-semibold text-gold">
+                        {idx + 1}.
+                      </span>
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <label htmlFor="action-textarea" className="sr-only">

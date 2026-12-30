@@ -116,6 +116,8 @@ export interface Translations {
     activeThreadsHeading: string;
     noThreads: string;
     summaryHeading: string;
+    suggestionsHeading: string;
+    ttsSuggestionsIntro: string;
   };
   player: {
     connecting: (code: string) => string;
@@ -147,6 +149,9 @@ export interface Translations {
     sendActionBtn: string;
     errorEmptyAction: string;
     errorInvalidDice: string;
+    suggestionsLabel: string;
+    suggestionsHide: string;
+    suggestionsShow: string;
   };
   builder: {
     eyebrow: string;
@@ -348,6 +353,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       activeThreadsHeading: 'Aktywne wątki',
       noThreads: 'Brak otwartych wątków.',
       summaryHeading: 'Podsumowanie przygody',
+      suggestionsHeading: 'Podpowiedzi ruchów',
+      ttsSuggestionsIntro: 'Co możecie teraz zrobić?',
     },
     player: {
       connecting: (code) => `Łączenie z pokojem ${code}...`,
@@ -379,6 +386,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sendActionBtn: 'Wyślij akcję',
       errorEmptyAction: 'Opisz akcję swojej postaci przed wysłaniem.',
       errorInvalidDice: 'Wynik rzutu k20 musi być liczbą całkowitą od 1 do 20.',
+      suggestionsLabel: 'Podpowiedzi',
+      suggestionsHide: 'Ukryj',
+      suggestionsShow: 'Pokaż podpowiedzi',
     },
     builder: {
       eyebrow: 'Kreator scenariusza',
@@ -587,6 +597,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       activeThreadsHeading: 'Active threads',
       noThreads: 'No open threads.',
       summaryHeading: 'Adventure summary',
+      suggestionsHeading: 'Suggested next moves',
+      ttsSuggestionsIntro: 'What could you do next?',
     },
     player: {
       connecting: (code) => `Connecting to room ${code}...`,
@@ -618,6 +630,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sendActionBtn: 'Send action',
       errorEmptyAction: 'Describe your character action before sending.',
       errorInvalidDice: 'The d20 roll must be a whole number from 1 to 20.',
+      suggestionsLabel: 'Suggestions',
+      suggestionsHide: 'Hide',
+      suggestionsShow: 'Show suggestions',
     },
     builder: {
       eyebrow: 'Scenario Creator',

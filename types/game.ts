@@ -74,6 +74,7 @@ export interface TurnResponseSchema {
   requested_roll: RequestedRoll;
   chaos_delta: -1 | 0 | 1;
   advance_act: boolean;
+  suggested_actions: string[];
 }
 
 export type OracleLikelihood = 'unlikely' | 'even' | 'likely';
@@ -120,6 +121,7 @@ export interface OracleContext {
   inspiration: InspirationResult | null;
   summaryForPrompt: string;
   previous_room_state?: RoomStateSnapshot;
+  suggested_actions?: string[];
 }
 
 export type SenderType = 'PLAYER' | 'GM' | 'SYSTEM';

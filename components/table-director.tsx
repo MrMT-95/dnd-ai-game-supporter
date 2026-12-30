@@ -10,6 +10,7 @@ import {
   Flame,
   Heart,
   Home,
+  Lightbulb,
   Loader2,
   MapPin,
   MinusCircle,
@@ -25,9 +26,11 @@ import {
 import { useLanguage } from '@/components/language-provider';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import {
+  buildSpeechText,
   formatFateOutcome,
   formatRequestedRoll,
   formatSceneCheckOutcome,
+  getSuggestedActions,
   hasRequestedRoll,
   resolveCharacter,
   resolveMini,
@@ -105,6 +108,11 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
     return null;
   }, [messages]);
 
+  const suggestedActions = useMemo(
+    () => getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
+    [latestGmMessage, room?.turn_count, locale],
+  );
+
   const currentNarrationKey = latestGmMessage?.id ?? '__initial__';
   const isSpeaking = speakingMessageKey === currentNarrationKey;
 
@@ -147,8 +155,9 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
 
   async function toggleSpeech() {
     if (!speechSupported) return;
-    const text =
+    const rawNarration =
       latestGmMessage?.content ?? cartridge?.starting_scene.narration ?? '';
+    const text = buildSpeechText(rawNarration, suggestedActions, locale);
     if (!text) return;
 
     try {
@@ -518,6 +527,29 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
             <div className="text-xl lg:text-2xl leading-relaxed text-parchment whitespace-pre-line">
               {latestGmMessage?.content ?? cartridge.starting_scene.narration}
             </div>
+
+            {/* Suggested Next Moves (also read aloud by TTS) */}
+            {suggestedActions.length > 0 ? (
+              <div className="rounded-xl border border-gold/30 bg-void/55 p-4 space-y-2.5">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-gold">
+                  <Lightbulb className="size-4" aria-hidden="true" />
+                  {t.table.suggestionsHeading}
+                </p>
+                <ol className="grid gap-2 sm:grid-cols-3">
+                  {suggestedActions.map((idea, idx) => (
+                    <li
+                      key={`${idx}-${idea}`}
+                      className="rounded-lg border border-brass bg-surface/85 px-3.5 py-2.5 text-sm sm:text-base text-parchment/95 leading-snug"
+                    >
+                      <span className="mr-1.5 font-mono text-xs font-bold text-gold">
+                        {idx + 1}.
+                      </span>
+                      {idea}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
 
             {/* Oracle Metadata for latest GM message */}
             {latestGmMessage?.oracle_meta &&

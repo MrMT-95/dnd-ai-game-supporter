@@ -147,6 +147,7 @@ export async function POST(request: Request) {
           world_state: room.world_state,
           last_table_setup: room.last_table_setup,
         },
+        suggested_actions: gmTurn.suggested_actions,
       },
       tableSetup: gmTurn.table_setup,
       requestedRoll: gmTurn.requested_roll,

@@ -13,6 +13,39 @@ import type {
 
 const DEFAULT_MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
 const FAST_MODEL = process.env.AI_FAST_MODEL || 'gemini-3.5-flash-lite';
+const DEFAULT_FALLBACK_CHAIN = [
+  'gemini-3.6-flash',
+  'gemini-helium',
+  FAST_MODEL,
+];
+
+export function parseFallbackModels(
+  rawList: string | undefined,
+  primaryModel: string
+): string[] {
+  const source =
+    rawList && rawList.trim().length > 0
+      ? rawList.split(',')
+      : DEFAULT_FALLBACK_CHAIN;
+
+  const seen = new Set<string>([primaryModel.trim()]);
+  const result: string[] = [];
+
+  for (const entry of source) {
+    const cleaned = entry.trim();
+    if (cleaned.length > 0 && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      result.push(cleaned);
+    }
+  }
+
+  return result;
+}
+
+const FALLBACK_MODELS = parseFallbackModels(
+  process.env.AI_FALLBACK_MODELS || process.env.AI_FALLBACK_MODEL,
+  DEFAULT_MODEL
+);
 
 const THINKING_LEVELS: Record<string, ThinkingLevel> = {
   MINIMAL: ThinkingLevel.MINIMAL,
@@ -94,8 +127,21 @@ const TURN_RESPONSE_SCHEMA: Schema = {
       type: Type.BOOLEAN,
       description: 'True only when the story clearly transitions to the next Act (Act 1 -> 2 or 2 -> 3).',
     },
+    suggested_actions: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description:
+        'Exactly 3 short, distinct action ideas players could take next (1 cautious/investigative, 1 bold/magical, 1 clever/social), written as concise imperative or first-person prompts in the response language.',
+    },
   },
-  required: ['narration', 'table_setup', 'requested_roll', 'chaos_delta', 'advance_act'],
+  required: [
+    'narration',
+    'table_setup',
+    'requested_roll',
+    'chaos_delta',
+    'advance_act',
+    'suggested_actions',
+  ],
 };
 
 const WORLD_STATE_SCHEMA: Schema = {
@@ -152,6 +198,20 @@ export function sanitizeTurnResponse(
       ? Math.max(5, Math.min(25, Math.round(rawDc)))
       : null;
 
+  const suggestedActions: string[] = [];
+  if (Array.isArray(raw.suggested_actions)) {
+    const seenSuggestions = new Set<string>();
+    for (const item of raw.suggested_actions) {
+      if (typeof item !== 'string') continue;
+      const cleaned = item.trim();
+      if (cleaned.length > 0 && !seenSuggestions.has(cleaned.toLowerCase())) {
+        seenSuggestions.add(cleaned.toLowerCase());
+        suggestedActions.push(cleaned);
+        if (suggestedActions.length === 3) break;
+      }
+    }
+  }
+
   return {
     narration:
       typeof raw.narration === 'string' && raw.narration.trim().length > 0
@@ -181,7 +241,40 @@ export function sanitizeTurnResponse(
     },
     chaos_delta: chaosDelta,
     advance_act: Boolean(raw.advance_act),
+    suggested_actions: suggestedActions,
   };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function isQuotaExhaustedError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : NaN;
+
+  return status === 429 || /\b429\b|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(message);
+}
+
+export function isRetryableAiError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : NaN;
+
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+
+  return /\b(?:429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|timed out/i.test(
+    message
+  );
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -266,8 +359,8 @@ export async function generateGmTurn(
 
   const languageDirective =
     language === 'en'
-      ? 'Always respond strictly in English (narration, layout_hint, requested_roll.skill) in JSON matching the schema. Translate any Polish cartridge lore/terms naturally into English.'
-      : 'Zawsze odpowiadaj wyłącznie po polsku w formacie JSON zgodnym ze schematem.';
+      ? 'Always respond strictly in English (narration, layout_hint, requested_roll.skill, suggested_actions) in JSON matching the schema. Translate any Polish cartridge lore/terms naturally into English.'
+      : 'Zawsze odpowiadaj wyłącznie po polsku w formacie JSON zgodnym ze schematem (w tym suggested_actions jako 3 krótkie, zróżnicowane propozycje dalszych działań graczy).';
 
   const systemInstruction = [
     `Jesteś bezstronnym Mistrzem Gry (AI GM) w hybrydowej grze planszowo-fabularnej "${cartridge.title}".`,
@@ -293,21 +386,71 @@ export async function generateGmTurn(
   ].join('\n\n');
 
   const ai = getAiClient();
-  const response = await withTimeout(
-    ai.models.generateContent({
+  const attempts: Array<{
+    model: string;
+    thinkingLevel: ThinkingLevel;
+    delayMs: number;
+    isSameModelRetry?: boolean;
+  }> = [
+    { model: DEFAULT_MODEL, thinkingLevel: DEFAULT_THINKING_LEVEL, delayMs: 0 },
+    {
       model: DEFAULT_MODEL,
-      contents: userPrompt,
-      config: {
-        systemInstruction,
-        thinkingConfig: { thinkingLevel: DEFAULT_THINKING_LEVEL },
-        responseMimeType: 'application/json',
-        responseSchema: TURN_RESPONSE_SCHEMA,
-        temperature: 0.8,
-      },
-    }),
-    45_000,
-    'Gemini GM turn'
-  );
+      thinkingLevel: DEFAULT_THINKING_LEVEL,
+      delayMs: 1_500,
+      isSameModelRetry: true,
+    },
+    ...FALLBACK_MODELS.map((model) => ({
+      model,
+      thinkingLevel: ThinkingLevel.LOW,
+      delayMs: 300,
+    })),
+  ];
+
+  let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+  let lastError: unknown = null;
+  let skipSameModelRetry = false;
+
+  for (let i = 0; i < attempts.length; i += 1) {
+    const attempt = attempts[i];
+    if (skipSameModelRetry && attempt.isSameModelRetry) {
+      continue;
+    }
+    if (attempt.delayMs > 0) {
+      await sleep(attempt.delayMs);
+    }
+
+    try {
+      response = await withTimeout(
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+            responseMimeType: 'application/json',
+            responseSchema: TURN_RESPONSE_SCHEMA,
+            temperature: 0.8,
+          },
+        }),
+        45_000,
+        `Gemini GM turn (${attempt.model})`
+      );
+      break;
+    } catch (error) {
+      lastError = error;
+      if (isQuotaExhaustedError(error)) {
+        skipSameModelRetry = true;
+      }
+      const hasNext = i < attempts.length - 1;
+      if (!hasNext || !isRetryableAiError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  if (!response) {
+    throw lastError ?? new Error('Gemini GM turn failed.');
+  }
 
   const text = response.text;
   if (!text) {

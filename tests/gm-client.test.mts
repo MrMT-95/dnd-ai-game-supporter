@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { sanitizeTurnResponse } from '../lib/ai/gmClient.ts';
+import {
+  isQuotaExhaustedError,
+  isRetryableAiError,
+  parseFallbackModels,
+  sanitizeTurnResponse,
+} from '../lib/ai/gmClient.ts';
 import type { WorldCartridge } from '../types/game.ts';
 
 const cartridgePath = path.join(process.cwd(), 'data', 'worlds', 'ashen_academy_1895.json');
@@ -25,6 +30,14 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
       },
       chaos_delta: 5 as unknown as 1,
       advance_act: true,
+      suggested_actions: [
+        '  Zbadaj runę na drzwiach  ',
+        '',
+        'Zbadaj runę na drzwiach',
+        'Rzuć Lumos na korytarz',
+        'Schowaj się za filarem',
+        'Czwarta nadmiarowa opcja',
+      ],
     },
     cartridge
   );
@@ -39,4 +52,34 @@ test('sanitizeTurnResponse strips unknown tile/mini IDs and clamps numeric field
   assert.equal(result.requested_roll.dc, 25);
   assert.equal(result.chaos_delta, 1);
   assert.equal(result.advance_act, true);
+  assert.deepEqual(result.suggested_actions, [
+    'Zbadaj runę na drzwiach',
+    'Rzuć Lumos na korytarz',
+    'Schowaj się za filarem',
+  ]);
+});
+
+test('isRetryableAiError recognizes 503 high demand and ignores auth/400 errors', () => {
+  assert.equal(
+    isRetryableAiError(new Error('503 UNAVAILABLE: This model is experiencing high demand')),
+    true
+  );
+  assert.equal(isRetryableAiError({ status: 429, message: 'Too Many Requests' }), true);
+  assert.equal(isRetryableAiError(new Error('400 INVALID_ARGUMENT: bad schema')), false);
+  assert.equal(isRetryableAiError({ status: 401, message: 'Unauthorized' }), false);
+  assert.equal(
+    isQuotaExhaustedError(new Error('429 RESOURCE_EXHAUSTED: You exceeded your current quota')),
+    true
+  );
+  assert.equal(isQuotaExhaustedError(new Error('503 UNAVAILABLE')), false);
+});
+
+test('parseFallbackModels splits comma-separated list and removes primary/duplicates', () => {
+  assert.deepEqual(
+    parseFallbackModels(
+      'gemini-4-hydrogen, gemini-3.6-flash, gemini-helium, gemini-3.6-flash, gemini-3.5-flash-lite',
+      'gemini-4-hydrogen'
+    ),
+    ['gemini-3.6-flash', 'gemini-helium', 'gemini-3.5-flash-lite']
+  );
 });
