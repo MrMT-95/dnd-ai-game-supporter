@@ -99,6 +99,22 @@ pnpm build && pnpm start:lan
 
 Find your computer's local IP (`ipconfig` on Windows, `ip a` / `ifconfig` on Linux/macOS, or your Tailscale IP) and open `http://<YOUR_IP>:3000` on your TV/laptop and players' phones (allow port `3000` in your local firewall if prompted).
 
+### Deploy on Proxmox / Docker (Auto-Updates via GHCR + Watchtower)
+
+Every push to `main` automatically builds and publishes a Docker image to `ghcr.io/mrmt-95/dnd-ai-game-supporter:latest`. On your Proxmox VM/LXC with Docker:
+
+```bash
+mkdir -p ~/kroniki-stolu/data/worlds
+cd ~/kroniki-stolu
+curl -O https://raw.githubusercontent.com/MrMT-95/dnd-ai-game-supporter/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/MrMT-95/dnd-ai-game-supporter/main/.env.example
+nano .env # set AI_API_KEY (and optional ELEVENLABS_API_KEY)
+docker compose up -d
+```
+
+- SQLite (`./data/game.db`) and custom scenarios (`./data/worlds/*.json`) persist across restarts and updates.
+- **Watchtower** checks GHCR every 5 minutes and automatically restarts `kroniki-stolu` whenever a new commit is pushed to `main` — with zero open inbound ports and no SSH keys required.
+
 ---
 
 ## Creating Custom Scenarios

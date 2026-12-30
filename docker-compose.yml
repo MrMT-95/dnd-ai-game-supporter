@@ -1,0 +1,21 @@
+services:
+  kroniki-stolu:
+    image: ghcr.io/mrmt-95/dnd-ai-game-supporter:latest
+    container_name: kroniki-stolu
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: kroniki-stolu-watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --cleanup --interval 300
