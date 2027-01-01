@@ -2,9 +2,13 @@ import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 import type {
   ActiveEnemy,
   DiceType,
+  EndingType,
   GameLanguage,
+  LootUpdate,
   MessageRow,
   OracleContext,
+  PendingPartyAction,
+  PlayerHpDelta,
   PlayerRow,
   RoomRow,
   TableSetup,
@@ -138,7 +142,7 @@ const TURN_RESPONSE_SCHEMA: Schema = {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        'Exactly 3 short, distinct action ideas players could take next (1 cautious/investigative, 1 bold/magical, 1 clever/social), written as concise imperative or first-person prompts in the response language.',
+        '3 very short, open-ended direction hints (3-6 words each, never spoiling puzzle solutions or enemy weaknesses). MUST be empty array [] when is_adventure_complete is true.',
     },
     active_enemies: {
       type: Type.ARRAY,
@@ -171,6 +175,57 @@ const TURN_RESPONSE_SCHEMA: Schema = {
       description:
         'Active enemies currently in combat/confrontation on the board with their remaining HP and AC. Empty array [] when no enemies are fighting.',
     },
+    loot_updates: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          character_id: {
+            type: Type.STRING,
+            description: 'Exact character ID from the party (e.g. CHAR_JULIAN).',
+          },
+          add: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'New items, potions, clues, or learned spells acquired this turn.',
+          },
+          remove: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Consumable items used up or lost this turn.',
+          },
+        },
+        required: ['character_id', 'add', 'remove'],
+      },
+      description: 'Items or spells gained/consumed by characters this turn. Empty array [] if none.',
+    },
+    player_hp_deltas: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          character_id: {
+            type: Type.STRING,
+            description: 'Exact character ID from the party.',
+          },
+          delta: {
+            type: Type.INTEGER,
+            description: 'HP change for this character (negative for damage like -4, positive for healing like +5).',
+          },
+        },
+        required: ['character_id', 'delta'],
+      },
+      description: 'HP changes from traps, spells, or healing this turn. Empty array [] if none (monster attack damage is already applied by the engine).',
+    },
+    is_adventure_complete: {
+      type: Type.BOOLEAN,
+      description: 'True ONLY in Act 3 when the main adventure has reached a definitive ending (epilogue) or the whole party is defeated.',
+    },
+    ending_type: {
+      type: Type.STRING,
+      nullable: true,
+      description: 'VICTORY, DEFEAT, or BITTERSWEET when is_adventure_complete is true; otherwise null.',
+    },
   },
   required: [
     'narration',
@@ -180,6 +235,10 @@ const TURN_RESPONSE_SCHEMA: Schema = {
     'advance_act',
     'suggested_actions',
     'active_enemies',
+    'loot_updates',
+    'player_hp_deltas',
+    'is_adventure_complete',
+    'ending_type',
   ],
 };
 
@@ -296,6 +355,59 @@ export function sanitizeTurnResponse(
     }
   }
 
+  const validCharIds = new Set(cartridge.characters.map((c) => c.id));
+
+  const lootUpdates: LootUpdate[] = [];
+  if (Array.isArray(raw.loot_updates)) {
+    for (const item of raw.loot_updates) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Partial<LootUpdate>;
+      if (typeof entry.character_id !== 'string' || !validCharIds.has(entry.character_id)) {
+        continue;
+      }
+      const add = Array.isArray(entry.add)
+        ? entry.add.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()).slice(0, 4)
+        : [];
+      const remove = Array.isArray(entry.remove)
+        ? entry.remove.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()).slice(0, 4)
+        : [];
+      if (add.length > 0 || remove.length > 0) {
+        lootUpdates.push({ character_id: entry.character_id, add, remove });
+      }
+    }
+  }
+
+  const playerHpDeltas: PlayerHpDelta[] = [];
+  if (Array.isArray(raw.player_hp_deltas)) {
+    for (const item of raw.player_hp_deltas) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Partial<PlayerHpDelta>;
+      if (
+        typeof entry.character_id !== 'string' ||
+        !validCharIds.has(entry.character_id) ||
+        typeof entry.delta !== 'number' ||
+        !Number.isFinite(entry.delta)
+      ) {
+        continue;
+      }
+      const clampedDelta = Math.max(-30, Math.min(30, Math.round(entry.delta)));
+      if (clampedDelta !== 0) {
+        playerHpDeltas.push({ character_id: entry.character_id, delta: clampedDelta });
+      }
+    }
+  }
+
+  const isAdventureComplete = Boolean(raw.is_adventure_complete);
+  const validEndings = new Set<EndingType>(['VICTORY', 'DEFEAT', 'BITTERSWEET']);
+  const endingType: EndingType | null =
+    isAdventureComplete &&
+    typeof raw.ending_type === 'string' &&
+    validEndings.has(raw.ending_type as EndingType)
+      ? (raw.ending_type as EndingType)
+      : isAdventureComplete
+        ? 'VICTORY'
+        : null;
+
   return {
     narration:
       typeof raw.narration === 'string' && raw.narration.trim().length > 0
@@ -310,24 +422,30 @@ export function sanitizeTurnResponse(
           ? raw.table_setup.layout_hint.trim()
           : '',
     },
-    requested_roll: {
-      target_player:
-        typeof raw.requested_roll?.target_player === 'string' &&
-        raw.requested_roll.target_player.trim().length > 0
-          ? raw.requested_roll.target_player.trim()
-          : null,
-      skill:
-        typeof raw.requested_roll?.skill === 'string' &&
-        raw.requested_roll.skill.trim().length > 0
-          ? raw.requested_roll.skill.trim()
-          : null,
-      dc,
-      dice: requestedDice,
-    },
+    requested_roll: isAdventureComplete
+      ? { target_player: null, skill: null, dc: null, dice: null }
+      : {
+          target_player:
+            typeof raw.requested_roll?.target_player === 'string' &&
+            raw.requested_roll.target_player.trim().length > 0
+              ? raw.requested_roll.target_player.trim()
+              : null,
+          skill:
+            typeof raw.requested_roll?.skill === 'string' &&
+            raw.requested_roll.skill.trim().length > 0
+              ? raw.requested_roll.skill.trim()
+              : null,
+          dc,
+          dice: requestedDice,
+        },
     chaos_delta: chaosDelta,
-    advance_act: Boolean(raw.advance_act),
-    suggested_actions: suggestedActions,
-    active_enemies: activeEnemies,
+    advance_act: isAdventureComplete ? false : Boolean(raw.advance_act),
+    suggested_actions: isAdventureComplete ? [] : suggestedActions,
+    active_enemies: isAdventureComplete ? [] : activeEnemies,
+    loot_updates: lootUpdates,
+    player_hp_deltas: playerHpDeltas,
+    is_adventure_complete: isAdventureComplete,
+    ending_type: endingType,
   };
 }
 
@@ -379,6 +497,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+export type TurnMode =
+  | 'exploration_single'
+  | 'exploration_batch'
+  | 'combat_player'
+  | 'combat_enemy';
+
 export interface GenerateGmTurnParams {
   cartridge: WorldCartridge;
   room: RoomRow;
@@ -391,6 +515,9 @@ export interface GenerateGmTurnParams {
   diceType?: DiceType | null;
   oracleContext: OracleContext;
   language?: GameLanguage;
+  turnMode?: TurnMode;
+  batchActions?: PendingPartyAction[];
+  monsterAttackPrompt?: string | null;
 }
 
 export async function generateGmTurn(
@@ -408,6 +535,9 @@ export async function generateGmTurn(
     diceType = 'd20',
     oracleContext,
     language = 'pl',
+    turnMode = 'exploration_single',
+    batchActions,
+    monsterAttackPrompt,
   } = params;
 
   const tilesInventory = cartridge.physical_tiles
@@ -418,10 +548,14 @@ export async function generateGmTurn(
     .map((m) => `- ${m.id}: ${m.name} [${m.role}]`)
     .join('\n');
 
+  const inventoryMap = room.world_state.player_inventory ?? {};
   const partySummary = players
     .map((p) => {
       const char = cartridge.characters.find((c) => c.id === p.character_id);
-      return `- ${char?.name ?? p.character_id} (gracz: ${p.player_name}, HP: ${p.current_hp}/${p.max_hp}, AC: ${char?.ac ?? 12}, archetyp: ${char?.archetype ?? 'Uczeń'})`;
+      const skillsStr = char?.skills?.length ? char.skills.join(', ') : 'Brak';
+      const inv = inventoryMap[p.character_id] ?? [];
+      const invStr = inv.length > 0 ? inv.join(', ') : 'brak dodatkowych';
+      return `- ${char?.name ?? p.character_id} [ID: ${p.character_id}] (gracz: ${p.player_name}, HP: ${p.current_hp}/${p.max_hp}, AC: ${char?.ac ?? 12}, archetyp: ${char?.archetype ?? 'Uczeń'}, umiejętności z karty: [${skillsStr}], zdobyty ekwipunek/zaklęcia: [${invStr}])`;
     })
     .join('\n');
 
@@ -450,30 +584,56 @@ export async function generateGmTurn(
       ? 'Always respond strictly in English (narration, layout_hint, requested_roll.skill, suggested_actions) in JSON matching the schema. Translate any Polish cartridge lore/terms naturally into English.'
       : 'Zawsze odpowiadaj wyłącznie po polsku w formacie JSON zgodnym ze schematem (w tym suggested_actions jako 3 krótkie, zróżnicowane propozycje dalszych działań graczy).';
 
+  const modeGuidance =
+    turnMode === 'combat_player'
+      ? 'TRYB WALKI — TURA GRACZA: Rozlicz TYLKO akcję tego jednego gracza (np. czy trafił, ile HP zdjął wrogowi w active_enemies, jaki efekt uzyskał). NIE wykonuj jeszcze kontrataku potwora — potwory atakują wyłącznie w swojej własnej turze w kolejce inicjatywy!'
+      : turnMode === 'combat_enemy'
+        ? 'TRYB WALKI — TURA POTWORA: Opisz krótko, dynamicznie i groźnie atak potwora dokładnie według wyniku fizycznego rzutu kością poniżej (PRAWDA ABSOLUTNA). Nie zmieniaj zadanych obrażeń (silnik już odjął HP). Zakończ jasnym sygnałem dla następnego gracza w inicjatywie.'
+        : turnMode === 'exploration_batch'
+          ? 'TRYB EKSPLORACJI — RUNDA DRUŻYNOWA: Rozlicz wszystkie zadeklarowane akcje drużyny razem w jednej spójnej, filmowej narracji i opisz konsekwencje dla wszystkich graczy.'
+          : 'TRYB EKSPLORACJI: Rozlicz akcję gracza naturalnie według zasad świata.';
+
   const systemInstruction = [
     `Jesteś bezstronnym Mistrzem Gry (AI GM) w hybrydowej grze planszowo-fabularnej "${cartridge.title}".`,
     languageDirective,
     `ZASADY SYSTEMU: ${cartridge.system_rules}`,
     `TEMPO AKTU (Akt ${room.act}/3, Tura ${room.turn_count + 1}, Poziom Chaosu ${room.chaos_factor}/9): ${actGuidance}`,
+    modeGuidance,
     'DOSTĘPNE FIZYCZNE KAFELKI (używaj WYŁĄCZNIE tych dokładnych ID w tile_to_place lub null):',
     tilesInventory,
     'DOSTĘPNE FIZYCZNE FIGURKI (używaj WYŁĄCZNIE tych dokładnych ID w spawn_minis i remove_minis):',
     minisInventory,
     'ZASADA ABSOLUTNEJ PRAWDY WYROCZNI: Wynik deterministycznego silnika Wyroczni poniżej jest niepodważalnym faktem fabularnym. Musisz wpleść go w narrację (np. EXCEPTIONAL_YES = spektakularny zwrot na korzyść graczy, EXCEPTIONAL_NO = poważna komplikacja, INTERRUPT = nagłe przerwanie planowanej sceny, ALTERED = scena wygląda inaczej niż oczekiwano).',
-    'Nie wymyślaj ID kafelków ani figurek spoza list. Jeśli gracze nie zmieniają lokacji, ustaw tile_to_place na null. Jeśli nie potrzeba rzutu w następnym kroku, ustaw pola requested_roll na null.',
+    'SKILLE Z KARTY I EKWIPUNEK: Gracze mogą swobodnie używać WYŁĄCZNIE umiejętności ze swojej karty (umiejętności z karty) oraz zdobytego ekwipunku/zaklęć. Jeśli gracz próbuje zaklęcia lub umiejętności spoza swojej karty, podnieś trudność (ST 18) lub zaznacz, że nie zna tej magii. Gdy gracze znajdą ciekawy przedmiot, eliksir lub nauczą się zaklęcia (albo coś zużyją), zapisz to w loot_updates używając dokładnego character_id.',
+    'SUBTELNE PODPOWIEDZI (suggested_actions): Podpowiedzi mają być BARDZO krótkie (3-6 słów), otwarte i nienachalne (np. "Zbadaj ślady przy drzwiach", "Spróbuj przekonać strażnika", "Wycofajcie się na korytarz"). ZAKAZ zdradzania rozwiązań zagadek, słabości wrogów ani jedynej "właściwej" odpowiedzi!',
     'WALKA I HP PRZECIWNIKÓW (active_enemies): Kiedy na planszy pojawia się wróg do walki, dodaj go do active_enemies z pasującym HP (14-22 dla zwykłego wroga, 30-40 dla bossa) i AC (12-16), a po każdym udanym ataku graczy zmniejszaj jego current_hp. Gdy wróg padnie (0 HP), usuń go z active_enemies i dodaj jego ID do remove_minis. Poza walką zwracaj active_enemies: [].',
+    'ZAKOŃCZENIE PRZYGODY (is_adventure_complete): W Akcie 3, gdy finałowe zagrożenie zostanie pokonane, tajemnica rozwiązana lub cała drużyna padnie (0 HP), ustaw is_adventure_complete: true, ending_type: "VICTORY" | "DEFEAT" | "BITTERSWEET", suggested_actions: [] oraz napisz piękny, satysfakcjonujący EPILOG zamykający historię. W Akcie 1 i 2 zawsze ustawiaj is_adventure_complete: false.',
     'PEŁNY ZESTAW KOŚCI D&D: Gracze mają na stole fizyczne kości k4, k6, k8, k10, k12, k20 i k100. Używaj d20 do testów umiejętności/ataków (z DC 10/14/18), a gdy pasuje fabularnie (np. obrażenia od zaklęcia, leczenie eliksirem, losowy efekt), możesz poprosić o rzut d4/d6/d8/d10/d12/d100 w requested_roll.dice i adekwatnie zinterpretować wpisany przez gracza wynik tej konkretnej kości.',
   ].join('\n\n');
 
   const rollDieLabel = (diceType ?? 'd20').replace(/^d/, 'k');
+  const actionsBlock =
+    turnMode === 'combat_enemy' && monsterAttackPrompt
+      ? monsterAttackPrompt
+      : turnMode === 'exploration_batch' && batchActions && batchActions.length > 0
+        ? `DEKLARACJE DRUŻYNY W TEJ RUNDZIE:\n${batchActions
+            .map((a) => {
+              const die = (a.diceType ?? 'd20').replace(/^d/, 'k');
+              const rollPart =
+                typeof a.diceRoll === 'number' ? ` [Rzut ${die}: ${a.diceRoll}]` : '';
+              return `- ${a.characterName} (${a.playerName}): "${a.actionText}"${rollPart}`;
+            })
+            .join('\n')}`
+        : `AKCJA GRACZA: ${actingCharacterName} (${actingPlayerName}) deklaruje: "${actionText}"${
+            typeof diceRoll === 'number' ? ` [Fizyczny rzut kością ${rollDieLabel}: ${diceRoll}]` : ''
+          }`;
+
   const userPrompt = [
     `AKTUALNY STAN ŚWIATA: ${JSON.stringify(room.world_state)}`,
     `DRUŻYNA:\n${partySummary || '- Brak danych drużyny'}`,
     `OSTATNIA HISTORIA:\n${historyText || '(Początek przygody)'}`,
     `WYNIK WYROCZNI (PRAWDA ABSOLUTNA): ${oracleContext.summaryForPrompt}`,
-    `AKCJA GRACZA: ${actingCharacterName} (${actingPlayerName}) deklaruje: "${actionText}"${
-      typeof diceRoll === 'number' ? ` [Fizyczny rzut kością ${rollDieLabel}: ${diceRoll}]` : ''
-    }`,
+    actionsBlock,
   ].join('\n\n');
 
   const ai = getAiClient();

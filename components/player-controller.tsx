@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Backpack,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Dices,
   Flame,
@@ -16,8 +20,12 @@ import {
   Monitor,
   Plus,
   Send,
+  Skull,
   Sparkles,
+  Swords,
+  Trophy,
   Undo2,
+  Users,
 } from 'lucide-react';
 import { CharacterJoinForm } from '@/components/character-join-form';
 import { useLanguage } from '@/components/language-provider';
@@ -140,6 +148,14 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
+  const [showCharacterSheet, setShowCharacterSheet] = useState(false);
+  const [queuing, setQueuing] = useState(false);
+
+  // Monster turn physical roll state
+  const [monsterTargetId, setMonsterTargetId] = useState('');
+  const [monsterAttackInput, setMonsterAttackInput] = useState('');
+  const [monsterDamageDice, setMonsterDamageDice] = useState<DiceType>('d6');
+  const [monsterDamageInput, setMonsterDamageInput] = useState('');
   const [stuckLockTurn, setStuckLockTurn] = useState<number | null>(null);
 
   const feedEndRef = useRef<HTMLDivElement>(null);
@@ -186,9 +202,29 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
     return null;
   }, [messages]);
 
+  const isAdventureComplete = Boolean(room?.world_state.is_adventure_complete);
+  const combat = room?.world_state.combat ?? null;
+  const activeCombatant =
+    combat?.active && combat.order[combat.active_index]
+      ? combat.order[combat.active_index]
+      : null;
+  const isMonsterTurn = Boolean(
+    !isAdventureComplete && activeCombatant?.kind === 'enemy'
+  );
+  const pendingActions = room?.world_state.pending_actions ?? [];
+  const myPendingAction = activePlayer
+    ? pendingActions.find((item) => item.playerId === activePlayer.id) ?? null
+    : null;
+  const myInventory = activePlayer
+    ? room?.world_state.player_inventory?.[activePlayer.character_id] ?? []
+    : [];
+
   const suggestedActions = useMemo(
-    () => getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
-    [latestGmMessage, room?.turn_count, locale],
+    () =>
+      isAdventureComplete
+        ? []
+        : getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
+    [isAdventureComplete, latestGmMessage, room?.turn_count, locale],
   );
 
   const activeRequestedRoll =
@@ -303,12 +339,190 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
     }
   }
 
+  async function handleQueueAction() {
+    if (!room || !activePlayer || isBusy || queuing) return;
+    const trimmedAction = actionText.trim();
+    if (!trimmedAction) {
+      setActionError(t.player.errorEmptyAction);
+      return;
+    }
+
+    const maxSides =
+      DICE_OPTIONS.find((opt) => opt.type === diceType)?.sides ?? 20;
+    let parsedDice: number | null = null;
+    if (diceRollInput.trim() !== '') {
+      const numeric = Number(diceRollInput);
+      if (!Number.isInteger(numeric) || numeric < 1 || numeric > maxSides) {
+        setActionError(
+          locale === 'en'
+            ? `The ${diceType} roll must be a whole number from 1 to ${maxSides}.`
+            : `Wynik rzutu k${maxSides} musi być liczbą całkowitą od 1 do ${maxSides}.`,
+        );
+        return;
+      }
+      parsedDice = numeric;
+    }
+
+    setQueuing(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/party-actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'queue',
+          roomId: room.id,
+          playerId: activePlayer.id,
+          actionText: trimmedAction,
+          diceRoll: parsedDice,
+          diceType: parsedDice !== null ? diceType : null,
+          askOracleLikelihood: askOracle ? oracleLikelihood : null,
+          requestNewScene,
+        }),
+      });
+      const data = (await res.json()) as { room?: RoomRow; error?: string };
+      if (!res.ok || !data.room) {
+        throw new Error(data.error ?? 'Nie udało się zapisać deklaracji.');
+      }
+      setRoom(data.room);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Błąd dodawania do rundy.',
+      );
+    } finally {
+      setQueuing(false);
+    }
+  }
+
+  async function handleRemoveMyQueuedAction() {
+    if (!room || !activePlayer || queuing) return;
+    setQueuing(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/party-actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove',
+          roomId: room.id,
+          playerId: activePlayer.id,
+        }),
+      });
+      const data = (await res.json()) as { room?: RoomRow; error?: string };
+      if (res.ok && data.room) setRoom(data.room);
+    } finally {
+      setQueuing(false);
+    }
+  }
+
+  async function handleResolveMonsterTurn(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!room || !activePlayer || !activeCombatant || isBusy) return;
+
+    const effectiveTargetId =
+      monsterTargetId ||
+      players.find((p) => p.current_hp > 0)?.id ||
+      players[0]?.id ||
+      '';
+
+    if (!effectiveTargetId) {
+      setActionError(
+        locale === 'en'
+          ? 'Select a target player for the monster attack.'
+          : 'Wybierz cel ataku przeciwnika.',
+      );
+      return;
+    }
+
+    const attackNum = Number(monsterAttackInput);
+    if (!Number.isInteger(attackNum) || attackNum < 1 || attackNum > 20) {
+      setActionError(
+        locale === 'en'
+          ? 'Enter the monster physical d20 attack roll (1 to 20).'
+          : 'Wpisz wynik fizycznego rzutu k20 za atak potwora (1 do 20).',
+      );
+      return;
+    }
+
+    let parsedDmg: number | null = null;
+    if (monsterDamageInput.trim() !== '') {
+      const maxDmg =
+        DICE_OPTIONS.find((opt) => opt.type === monsterDamageDice)?.sides ?? 6;
+      const dmgNum = Number(monsterDamageInput);
+      if (!Number.isInteger(dmgNum) || dmgNum < 1 || dmgNum > maxDmg) {
+        setActionError(
+          locale === 'en'
+            ? `Damage roll must be between 1 and ${maxDmg}.`
+            : `Rzut obrażeń musi być między 1 a ${maxDmg}.`,
+        );
+        return;
+      }
+      parsedDmg = dmgNum;
+    }
+
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/turn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId: room.id,
+          playerId: activePlayer.id,
+          actionText: '',
+          language: locale,
+          monsterAttack: {
+            enemyId: activeCombatant.id,
+            targetPlayerId: effectiveTargetId,
+            attackRoll: attackNum,
+            damageRoll: parsedDmg,
+            damageDice: parsedDmg !== null ? monsterDamageDice : null,
+          },
+        }),
+      });
+      const data = (await res.json()) as {
+        room?: RoomRow;
+        players?: PlayerRow[];
+        playerMessage?: MessageRow;
+        gmMessage?: MessageRow;
+        error?: string;
+      };
+      if (!res.ok || !data.room) {
+        throw new Error(data.error ?? 'Nie udało się rozstrzygnąć ataku potwora.');
+      }
+      setRoom(data.room);
+      if (Array.isArray(data.players)) setPlayers(data.players);
+      setMessages((prev) => {
+        const additions = [data.playerMessage, data.gmMessage].filter(
+          (m): m is MessageRow => Boolean(m),
+        );
+        const map = new Map(prev.map((m) => [m.id, m]));
+        for (const msg of additions) map.set(msg.id, msg);
+        return sortMessages(Array.from(map.values()));
+      });
+      setMonsterAttackInput('');
+      setMonsterDamageInput('');
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Błąd połączenia z Mistrzem Gry.',
+      );
+      await refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmitTurn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!room || !activePlayer || isBusy) return;
 
     const trimmedAction = actionText.trim();
-    if (!trimmedAction) {
+    const shouldResolveQueue = !combat?.active && pendingActions.length > 0;
+    if (!trimmedAction && !shouldResolveQueue) {
       setActionError(t.player.errorEmptyAction);
       return;
     }
@@ -341,6 +555,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
       askOracleLikelihood: askOracle ? oracleLikelihood : null,
       requestNewScene,
       language: locale,
+      resolvePartyQueue: shouldResolveQueue,
     };
 
     try {
@@ -351,6 +566,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
       });
       const data = (await res.json()) as {
         room?: RoomRow;
+        players?: PlayerRow[];
         playerMessage?: MessageRow;
         gmMessage?: MessageRow;
         error?: string;
@@ -360,6 +576,7 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
       }
 
       setRoom(data.room);
+      if (Array.isArray(data.players)) setPlayers(data.players);
       setMessages((prev) => {
         const additions = [data.playerMessage, data.gmMessage].filter(
           (m): m is MessageRow => Boolean(m),
@@ -574,6 +791,127 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
             </button>
           )}
         </div>
+
+        {/* Collapsible Character Skills & Acquired Inventory Drawer */}
+        {activeCharacter ? (
+          <div className="pt-0.5">
+            <button
+              type="button"
+              onClick={() => setShowCharacterSheet((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 rounded-lg border border-brass bg-surface/80 px-3 py-1.5 text-xs font-medium text-parchment hover:border-gold/50 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Backpack className="size-3.5 text-gold" aria-hidden="true" />
+                {locale === 'en'
+                  ? `My Sheet: Skills (${activeCharacter.skills.length}) & Gear (${myInventory.length})`
+                  : `Moja karta: Skille (${activeCharacter.skills.length}) i Ekwipunek (${myInventory.length})`}
+              </span>
+              {showCharacterSheet ? (
+                <ChevronUp className="size-3.5 text-muted" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3.5 text-muted" aria-hidden="true" />
+              )}
+            </button>
+
+            {showCharacterSheet ? (
+              <div className="mt-2 rounded-lg border border-brass bg-surface/95 p-3 space-y-2.5 text-xs">
+                <div className="space-y-1">
+                  <p className="font-semibold text-gold uppercase tracking-wider text-[11px]">
+                    {locale === 'en'
+                      ? 'Card Skills (tap to insert)'
+                      : 'Umiejętności z karty (kliknij, aby wstawić)'}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeCharacter.skills.map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() =>
+                          setActionText((prev) =>
+                            prev.trim() ? `${prev.trim()} (${skill})` : `Używam ${skill}: `,
+                          )
+                        }
+                        className="rounded-md border border-brass bg-elevated px-2 py-1 text-parchment hover:border-gold/60 cursor-pointer"
+                      >
+                        {skill}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1 border-t border-brass/70 pt-2">
+                  <p className="font-semibold text-emerald uppercase tracking-wider text-[11px]">
+                    {locale === 'en'
+                      ? 'Acquired Items & Spells'
+                      : 'Zdobyte przedmioty i zaklęcia'}
+                  </p>
+                  {myInventory.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {myInventory.map((item, idx) => (
+                        <button
+                          key={`${item}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            setActionText((prev) =>
+                              prev.trim() ? `${prev.trim()} [${item}]` : `Używam ${item}: `,
+                            )
+                          }
+                          className="rounded-md border border-emerald/40 bg-emerald/15 px-2 py-1 text-parchment hover:border-emerald cursor-pointer"
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted">
+                      {locale === 'en'
+                        ? 'Nothing acquired yet — explore to find items or learn spells.'
+                        : 'Brak dodatkowych zdobyczy — eksploruj świat, aby zdobyć przedmioty lub zaklęcia.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Compact Combat Initiative Strip */}
+        {combat?.active && combat.order.length > 0 && !isAdventureComplete ? (
+          <div className="rounded-lg border border-crimson/55 bg-crimson/10 px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1 text-crimson">
+                <Swords className="size-3.5" aria-hidden="true" />
+                {locale === 'en'
+                  ? `Combat · Round ${combat.round}`
+                  : `Walka · Runda ${combat.round}`}
+              </span>
+              {activeCombatant ? (
+                <span className="text-gold truncate">
+                  {locale === 'en' ? 'Turn:' : 'Ruch:'} {activeCombatant.name}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {combat.order.map((entry, idx) => {
+                const isCurrent = idx === combat.active_index;
+                return (
+                  <span
+                    key={`${entry.kind}-${entry.id}`}
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-mono border ${
+                      isCurrent
+                        ? entry.kind === 'enemy'
+                          ? 'border-crimson bg-crimson/30 text-parchment font-bold'
+                          : 'border-gold bg-gold/25 text-parchment font-bold'
+                        : 'border-brass bg-void/70 text-muted'
+                    }`}
+                  >
+                    {entry.initiative} {entry.name}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </header>
 
       {/* Active Requested Roll Banner */}
@@ -730,7 +1068,176 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
 
       {/* Sticky Bottom Action Input Bar */}
       <footer className="sticky bottom-0 z-20 border-t border-brass bg-void/95 backdrop-blur-md px-3.5 py-3">
+        {isAdventureComplete ? (
+          <div className="rounded-xl border border-gold/60 bg-gold/15 p-4 text-center space-y-3">
+            <div className="inline-flex items-center gap-2 font-display text-base font-bold text-gold">
+              <Trophy className="size-5" aria-hidden="true" />
+              {locale === 'en' ? 'Adventure Complete!' : 'Koniec Przygody!'}
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link
+                href="/"
+                className="min-h-10 inline-flex items-center gap-1.5 rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-void hover:bg-gold-hover"
+              >
+                <Home className="size-4" aria-hidden="true" />
+                {t.common.backToLobby}
+              </Link>
+            </div>
+          </div>
+        ) : isMonsterTurn && activeCombatant ? (
+          <form onSubmit={handleResolveMonsterTurn} className="space-y-2.5">
+            {actionError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-crimson/50 bg-crimson/15 px-3 py-2 text-xs text-parchment"
+              >
+                {actionError}
+              </p>
+            ) : null}
+
+            <div className="rounded-xl border border-crimson/60 bg-crimson/15 p-3 space-y-2.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-parchment">
+                <Skull className="size-4 text-crimson shrink-0" aria-hidden="true" />
+                <span>
+                  {locale === 'en'
+                    ? `Monster Turn: ${activeCombatant.name} — Roll physical dice!`
+                    : `Tura potwora: ${activeCombatant.name} — Rzuć kością za wroga!`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="space-y-1 text-xs text-muted">
+                  <span>{locale === 'en' ? 'Target hero' : 'Cel ataku'}</span>
+                  <select
+                    value={
+                      monsterTargetId ||
+                      players.find((p) => p.current_hp > 0)?.id ||
+                      players[0]?.id ||
+                      ''
+                    }
+                    onChange={(e) => setMonsterTargetId(e.target.value)}
+                    disabled={isBusy}
+                    className="w-full min-h-10 rounded-lg bg-elevated border border-brass px-2.5 py-1.5 text-sm text-parchment focus:border-gold focus:outline-none"
+                  >
+                    {players.map((p) => {
+                      const ch = resolveCharacter(cartridge, p.character_id);
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {ch?.name ?? p.player_name} ({t.common.acShort} {ch?.ac ?? 12}, {p.current_hp}/{p.max_hp})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs text-muted">
+                  <span>
+                    {locale === 'en' ? 'Attack roll (d20)' : 'Rzut ataku (k20)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={20}
+                    required
+                    value={monsterAttackInput}
+                    onChange={(e) => setMonsterAttackInput(e.target.value)}
+                    placeholder="1–20"
+                    disabled={isBusy}
+                    className="w-full min-h-10 rounded-lg bg-elevated border border-brass px-3 py-1.5 font-mono text-sm text-parchment focus:border-gold focus:outline-none"
+                  />
+                </label>
+
+                <div className="space-y-1 text-xs text-muted">
+                  <span>
+                    {locale === 'en'
+                      ? 'Damage (optional)'
+                      : 'Obrażenia (opcjonalnie)'}
+                  </span>
+                  <div className="flex gap-1.5">
+                    <select
+                      value={monsterDamageDice}
+                      onChange={(e) =>
+                        setMonsterDamageDice(e.target.value as DiceType)
+                      }
+                      disabled={isBusy}
+                      className="min-h-10 rounded-lg bg-elevated border border-brass px-2 py-1.5 font-mono text-xs text-gold focus:border-gold focus:outline-none"
+                    >
+                      {(['d4', 'd6', 'd8', 'd10', 'd12'] as DiceType[]).map(
+                        (d) => (
+                          <option key={d} value={d}>
+                            {t.common.diePrefix}
+                            {d.slice(1)}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={12}
+                      value={monsterDamageInput}
+                      onChange={(e) => setMonsterDamageInput(e.target.value)}
+                      placeholder="auto"
+                      disabled={isBusy}
+                      className="w-full min-h-10 rounded-lg bg-elevated border border-brass px-2.5 py-1.5 font-mono text-sm text-parchment focus:border-gold focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isBusy || !monsterAttackInput.trim()}
+              className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-crimson px-5 py-3 text-base font-semibold text-parchment transition-colors hover:bg-crimson/85 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {isBusy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  {t.player.gmThinking}
+                </>
+              ) : (
+                <>
+                  <Swords className="size-4" aria-hidden="true" />
+                  {locale === 'en'
+                    ? 'Resolve Monster Attack'
+                    : 'Wykonaj atak potwora'}
+                </>
+              )}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmitTurn} className="space-y-2.5">
+          {!combat?.active && pendingActions.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald/45 bg-emerald/10 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-parchment">
+                <Users className="size-3.5 text-emerald shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-emerald">
+                  {locale === 'en' ? 'Queued:' : 'Gotowi w rundzie:'}
+                </span>
+                {pendingActions.map((item) => (
+                  <span
+                    key={item.playerId}
+                    className="rounded bg-void/70 border border-emerald/35 px-1.5 py-0.5"
+                  >
+                    {item.characterName} ✓
+                  </span>
+                ))}
+              </div>
+              {myPendingAction ? (
+                <button
+                  type="button"
+                  onClick={handleRemoveMyQueuedAction}
+                  disabled={queuing}
+                  className="text-muted hover:text-crimson underline cursor-pointer"
+                >
+                  {locale === 'en' ? 'Withdraw mine' : 'Wycofaj moją'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {stuckLock && room.is_processing ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-gold/45 bg-gold/10 px-3 py-2 text-xs text-parchment">
               <span>{t.player.stuckLockMsg}</span>
@@ -908,24 +1415,54 @@ export function PlayerController({ roomCode }: PlayerControllerProps) {
             </div>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={isBusy || !actionText.trim()}
-            className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-base font-semibold text-void transition-colors hover:bg-gold-hover disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          >
-            {isBusy ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                {t.player.gmThinking}
-              </>
-            ) : (
-              <>
-                <Send className="size-4" aria-hidden="true" />
-                {t.player.sendActionBtn}
-              </>
-            )}
-          </button>
+          <div className={`grid gap-2 ${!combat?.active && players.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {!combat?.active && players.length > 1 ? (
+              <button
+                type="button"
+                onClick={handleQueueAction}
+                disabled={isBusy || queuing || !actionText.trim()}
+                className="min-h-12 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald/60 bg-emerald/15 px-3 py-3 text-sm font-semibold text-parchment transition-colors hover:bg-emerald/25 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <CheckCircle2 className="size-4 text-emerald shrink-0" aria-hidden="true" />
+                {queuing
+                  ? '...'
+                  : myPendingAction
+                    ? locale === 'en'
+                      ? 'Update Ready'
+                      : 'Zaktualizuj ruch'
+                    : locale === 'en'
+                      ? 'Ready (Queue)'
+                      : 'Gotowy (Runda)'}
+              </button>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={
+                isBusy ||
+                (!actionText.trim() && (combat?.active || pendingActions.length === 0))
+              }
+              className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-gold px-4 py-3 text-sm sm:text-base font-semibold text-void transition-colors hover:bg-gold-hover disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {isBusy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  {t.player.gmThinking}
+                </>
+              ) : (
+                <>
+                  <Send className="size-4" aria-hidden="true" />
+                  {!combat?.active && pendingActions.length > 0
+                    ? locale === 'en'
+                      ? `Send Party Round (${pendingActions.length + (actionText.trim() && !myPendingAction ? 1 : 0)})`
+                      : `Wyślij rundę (${pendingActions.length + (actionText.trim() && !myPendingAction ? 1 : 0)})`
+                    : t.player.sendActionBtn}
+                </>
+              )}
+            </button>
+          </div>
         </form>
+        )}
       </footer>
     </div>
   );

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Backpack,
   BookOpen,
+  CheckCircle2,
   Compass,
   Dices,
   Flame,
@@ -21,6 +23,8 @@ import {
   Skull,
   Smartphone,
   Sparkles,
+  Swords,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
@@ -63,6 +67,7 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
   const [speakingMessageKey, setSpeakingMessageKey] = useState<string | null>(
     null,
   );
+  const [readSuggestionsAloud, setReadSuggestionsAloud] = useState(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const elevenLabsDisabledRef = useRef(false);
@@ -110,9 +115,14 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
     return null;
   }, [messages]);
 
+  const isAdventureComplete = Boolean(room?.world_state.is_adventure_complete);
+
   const suggestedActions = useMemo(
-    () => getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
-    [latestGmMessage, room?.turn_count, locale],
+    () =>
+      isAdventureComplete
+        ? []
+        : getSuggestedActions(latestGmMessage, room?.turn_count ?? 0, locale),
+    [isAdventureComplete, latestGmMessage, room?.turn_count, locale],
   );
 
   const currentNarrationKey = latestGmMessage?.id ?? '__initial__';
@@ -159,7 +169,9 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
     if (!speechSupported) return;
     const rawNarration =
       latestGmMessage?.content ?? cartridge?.starting_scene.narration ?? '';
-    const text = buildSpeechText(rawNarration, suggestedActions, locale);
+    const text = readSuggestionsAloud
+      ? buildSpeechText(rawNarration, suggestedActions, locale)
+      : rawNarration.trim();
     if (!text) return;
 
     try {
@@ -257,6 +269,12 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
   const removeMinis = setup?.remove_minis ?? [];
   const activeMinis = room.world_state.active_minis ?? [];
   const activeEnemies = room.world_state.active_enemies ?? [];
+  const combat = room.world_state.combat ?? null;
+  const pendingActions = room.world_state.pending_actions ?? [];
+  const inventoryMap = room.world_state.player_inventory ?? {};
+  const endingType = room.world_state.ending_type ?? null;
+  const monsterAttackSummary =
+    latestGmMessage?.oracle_meta?.monster_attack_summary ?? null;
   const hasMiniDelta = spawnMinis.length > 0 || removeMinis.length > 0;
   const activeRoll =
     latestGmMessage && hasRequestedRoll(latestGmMessage.requested_roll)
@@ -308,6 +326,109 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
       {/* Main Grid: Table Director + Narration on left, Party/Chaos/Threads sidebar on right */}
       <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_360px] lg:items-start">
         <main className="space-y-6">
+          {/* Adventure Complete Epilogue Banner */}
+          {isAdventureComplete ? (
+            <section
+              role="status"
+              className="rounded-2xl border-2 border-gold bg-gold/15 p-6 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5">
+                <Trophy className="size-9 shrink-0 text-gold" aria-hidden="true" />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+                    {locale === 'en' ? 'Adventure Complete · Epilogue' : 'Koniec Przygody · Epilog'}
+                    {endingType ? ` · ${endingType}` : ''}
+                  </p>
+                  <h2 className="font-display text-2xl font-bold text-parchment">
+                    {locale === 'en'
+                      ? 'The Chronicle Has Reached Its Finale'
+                      : 'Kronika dobiegła końca'}
+                  </h2>
+                </div>
+              </div>
+              <Link
+                href="/"
+                className="min-h-11 inline-flex items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-sm font-semibold text-void hover:bg-gold-hover transition-colors"
+              >
+                <Home className="size-4" aria-hidden="true" />
+                {t.common.backToLobby}
+              </Link>
+            </section>
+          ) : null}
+
+          {/* Combat Initiative Tracker */}
+          {combat?.active && combat.order.length > 0 && !isAdventureComplete ? (
+            <section
+              aria-label={locale === 'en' ? 'Combat Initiative' : 'Kolejka Inicjatywy'}
+              className="rounded-2xl border-2 border-crimson/60 bg-crimson/10 px-5 py-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-crimson">
+                  <Swords className="size-4" aria-hidden="true" />
+                  {locale === 'en'
+                    ? `Combat Initiative · Round ${combat.round}`
+                    : `Walka · Kolejka Inicjatywy (Runda ${combat.round})`}
+                </p>
+                {combat.order[combat.active_index] ? (
+                  <span className="rounded-full border border-gold/50 bg-gold/15 px-3 py-0.5 text-xs font-semibold text-gold">
+                    {locale === 'en' ? 'Active turn:' : 'Teraz ruch:'}{' '}
+                    {combat.order[combat.active_index].name}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {combat.order.map((entry, idx) => {
+                  const isCurrent = idx === combat.active_index;
+                  const isEnemy = entry.kind === 'enemy';
+                  return (
+                    <div
+                      key={`${entry.kind}-${entry.id}`}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                        isCurrent
+                          ? isEnemy
+                            ? 'border-crimson bg-crimson/30 text-parchment font-bold ring-1 ring-crimson'
+                            : 'border-gold bg-gold/25 text-parchment font-bold ring-1 ring-gold'
+                          : 'border-brass bg-void/70 text-muted'
+                      }`}
+                    >
+                      <span className="font-mono text-xs text-gold">
+                        {entry.initiative}
+                      </span>
+                      <span>{entry.name}</span>
+                      {isEnemy ? (
+                        <Skull className="size-3.5 text-crimson" aria-hidden="true" />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Exploration Party Queue Status */}
+          {!combat?.active && pendingActions.length > 0 && !isAdventureComplete ? (
+            <section className="rounded-2xl border border-emerald/45 bg-emerald/10 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <CheckCircle2 className="size-4 text-emerald shrink-0" aria-hidden="true" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald">
+                  {locale === 'en' ? 'Party declarations ready:' : 'Deklaracje w tej rundzie:'}
+                </span>
+                {pendingActions.map((item) => (
+                  <span
+                    key={item.playerId}
+                    className="rounded-md border border-emerald/45 bg-void/70 px-2.5 py-0.5 text-xs font-medium text-parchment"
+                  >
+                    {item.characterName} ✓
+                  </span>
+                ))}
+              </div>
+              <span className="font-mono text-xs text-muted">
+                {pendingActions.length} / {Math.max(players.length, pendingActions.length)}
+              </span>
+            </section>
+          ) : null}
+
           {/* Prominent Physical Table Director Card */}
           <section
             aria-labelledby="table-director-heading"
@@ -521,29 +642,56 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
               </div>
 
               {speechSupported ? (
-                <button
-                  type="button"
-                  onClick={toggleSpeech}
-                  className={`min-h-11 inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors cursor-pointer ${
-                    isSpeaking
-                      ? 'border-crimson/60 bg-crimson/20 text-parchment hover:bg-crimson/30'
-                      : 'border-gold/50 bg-gold/15 text-gold hover:bg-gold/25'
-                  }`}
-                >
-                  {isSpeaking ? (
-                    <>
-                      <VolumeX className="size-4 text-crimson" aria-hidden="true" />
-                      {t.table.stopVoice}
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="size-4" aria-hidden="true" />
-                      {t.table.readAloud}
-                    </>
-                  )}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={readSuggestionsAloud}
+                    onClick={() => setReadSuggestionsAloud((prev) => !prev)}
+                    className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      readSuggestionsAloud
+                        ? 'border-gold/45 bg-gold/10 text-gold'
+                        : 'border-brass bg-void/50 text-muted hover:text-parchment'
+                    }`}
+                  >
+                    <Lightbulb className="size-3.5" aria-hidden="true" />
+                    {locale === 'en' ? 'Read hints' : 'Czytaj podpowiedzi'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleSpeech}
+                    className={`min-h-11 inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors cursor-pointer ${
+                      isSpeaking
+                        ? 'border-crimson/60 bg-crimson/20 text-parchment hover:bg-crimson/30'
+                        : 'border-gold/50 bg-gold/15 text-gold hover:bg-gold/25'
+                    }`}
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <VolumeX className="size-4 text-crimson" aria-hidden="true" />
+                        {t.table.stopVoice}
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="size-4" aria-hidden="true" />
+                        {t.table.readAloud}
+                      </>
+                    )}
+                  </button>
+                </div>
               ) : null}
             </div>
+
+            {monsterAttackSummary ? (
+              <div
+                role="status"
+                className="rounded-xl border border-crimson/60 bg-crimson/15 px-4 py-3 flex items-center gap-3 text-sm sm:text-base font-semibold text-parchment"
+              >
+                <Skull className="size-5 shrink-0 text-crimson" aria-hidden="true" />
+                <span>{monsterAttackSummary}</span>
+              </div>
+            ) : null}
 
             {room.is_processing ? (
               <div
@@ -811,6 +959,23 @@ export function TableDirector({ roomCode }: TableDirectorProps) {
                           style={{ width: `${ratio}%` }}
                         />
                       </div>
+
+                      {(inventoryMap[player.character_id]?.length ?? 0) > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1 pt-1">
+                          <Backpack
+                            className="size-3 text-gold shrink-0"
+                            aria-hidden="true"
+                          />
+                          {inventoryMap[player.character_id].map((item, i) => (
+                            <span
+                              key={`${item}-${i}`}
+                              className="rounded bg-void/80 border border-gold/30 px-1.5 py-0.5 text-[11px] text-parchment/90"
+                            >
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                     </li>
                   );
                 })}

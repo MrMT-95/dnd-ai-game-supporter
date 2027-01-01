@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import type {
   MessageRow,
   OracleContext,
+  PendingPartyAction,
+  PlayerHpDelta,
   PlayerRow,
   RequestedRoll,
   RoomRow,
@@ -341,6 +343,79 @@ export class LocalGameStore {
       return this.db
         .prepare('SELECT * FROM players WHERE id = ?')
         .get(playerId) as unknown as PlayerRow;
+    });
+  }
+
+  applyPlayerHpDeltas(roomId: string, deltas: PlayerHpDelta[]): PlayerRow[] {
+    if (deltas.length === 0) return this.listRoomPlayers(roomId);
+    const now = new Date().toISOString();
+    return this.runInTransaction(() => {
+      for (const item of deltas) {
+        if (!Number.isFinite(item.delta) || item.delta === 0) continue;
+        const player = this.db
+          .prepare('SELECT * FROM players WHERE room_id = ? AND character_id = ?')
+          .get(roomId, item.character_id) as PlayerRow | undefined;
+        if (!player) continue;
+        const nextHp = Math.max(
+          0,
+          Math.min(player.max_hp, Math.round(player.current_hp + item.delta))
+        );
+        this.db
+          .prepare('UPDATE players SET current_hp = ?, updated_at = ? WHERE id = ?')
+          .run(nextHp, now, player.id);
+      }
+      return this.listRoomPlayers(roomId);
+    });
+  }
+
+  upsertPendingAction(roomId: string, action: PendingPartyAction): RoomRow | null {
+    return this.runInTransaction(() => {
+      const room = this.getRoomById(roomId);
+      if (!room) return null;
+      const existing = room.world_state.pending_actions ?? [];
+      const nextQueue = [
+        ...existing.filter((item) => item.playerId !== action.playerId),
+        action,
+      ];
+      const nextState: WorldState = {
+        ...room.world_state,
+        pending_actions: nextQueue,
+      };
+      this.db
+        .prepare('UPDATE rooms SET world_state = ? WHERE id = ?')
+        .run(JSON.stringify(nextState), roomId);
+      return this.getRoomById(roomId);
+    });
+  }
+
+  removePendingAction(roomId: string, playerId: string): RoomRow | null {
+    return this.runInTransaction(() => {
+      const room = this.getRoomById(roomId);
+      if (!room) return null;
+      const existing = room.world_state.pending_actions ?? [];
+      const nextState: WorldState = {
+        ...room.world_state,
+        pending_actions: existing.filter((item) => item.playerId !== playerId),
+      };
+      this.db
+        .prepare('UPDATE rooms SET world_state = ? WHERE id = ?')
+        .run(JSON.stringify(nextState), roomId);
+      return this.getRoomById(roomId);
+    });
+  }
+
+  clearPendingActions(roomId: string): RoomRow | null {
+    return this.runInTransaction(() => {
+      const room = this.getRoomById(roomId);
+      if (!room) return null;
+      const nextState: WorldState = {
+        ...room.world_state,
+        pending_actions: [],
+      };
+      this.db
+        .prepare('UPDATE rooms SET world_state = ? WHERE id = ?')
+        .run(JSON.stringify(nextState), roomId);
+      return this.getRoomById(roomId);
     });
   }
 

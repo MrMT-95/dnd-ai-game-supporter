@@ -55,6 +55,46 @@ export interface ActiveEnemy {
   ac: number;
 }
 
+export interface PendingPartyAction {
+  playerId: string;
+  characterId: string;
+  characterName: string;
+  playerName: string;
+  actionText: string;
+  diceRoll: number | null;
+  diceType: DiceType | null;
+  askOracleLikelihood: OracleLikelihood | null;
+  requestNewScene: boolean;
+  submittedAt: string;
+}
+
+export interface InitiativeEntry {
+  id: string;
+  kind: 'player' | 'enemy';
+  name: string;
+  initiative: number;
+}
+
+export interface CombatState {
+  active: boolean;
+  round: number;
+  active_index: number;
+  order: InitiativeEntry[];
+}
+
+export type EndingType = 'VICTORY' | 'DEFEAT' | 'BITTERSWEET';
+
+export interface LootUpdate {
+  character_id: string;
+  add: string[];
+  remove: string[];
+}
+
+export interface PlayerHpDelta {
+  character_id: string;
+  delta: number;
+}
+
 export interface WorldState {
   current_tile: string | null;
   active_minis: string[];
@@ -62,6 +102,11 @@ export interface WorldState {
   known_npcs: string[];
   summary: string;
   active_enemies?: ActiveEnemy[];
+  combat?: CombatState | null;
+  pending_actions?: PendingPartyAction[];
+  player_inventory?: Record<string, string[]>;
+  is_adventure_complete?: boolean;
+  ending_type?: EndingType | null;
 }
 
 export interface TableSetup {
@@ -88,6 +133,10 @@ export interface TurnResponseSchema {
   advance_act: boolean;
   suggested_actions: string[];
   active_enemies: ActiveEnemy[];
+  loot_updates: LootUpdate[];
+  player_hp_deltas: PlayerHpDelta[];
+  is_adventure_complete: boolean;
+  ending_type: EndingType | null;
 }
 
 export type OracleLikelihood = 'unlikely' | 'even' | 'likely';
@@ -135,6 +184,8 @@ export interface OracleContext {
   summaryForPrompt: string;
   previous_room_state?: RoomStateSnapshot;
   suggested_actions?: string[];
+  loot_updates?: LootUpdate[];
+  monster_attack_summary?: string | null;
 }
 
 export type SenderType = 'PLAYER' | 'GM' | 'SYSTEM';
@@ -177,6 +228,14 @@ export interface MessageRow {
 
 export type GameLanguage = 'pl' | 'en';
 
+export interface MonsterAttackInput {
+  enemyId: string;
+  targetPlayerId: string;
+  attackRoll: number;
+  damageRoll?: number | null;
+  damageDice?: DiceType | null;
+}
+
 export interface TurnRequestPayload {
   roomId: string;
   playerId: string;
@@ -186,6 +245,8 @@ export interface TurnRequestPayload {
   askOracleLikelihood?: OracleLikelihood | null;
   requestNewScene?: boolean;
   language?: GameLanguage;
+  resolvePartyQueue?: boolean;
+  monsterAttack?: MonsterAttackInput | null;
 }
 
 export interface StoredPlayerSession {
